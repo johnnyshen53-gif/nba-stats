@@ -16,16 +16,43 @@ export const sum = (a) => a.reduce((x, y) => x + y, 0);
 const dayFmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit' });
 export const dayOf = (time) => dayFmt.format(new Date(time));
 
+// 美國當地比賽日（第幾天），用來判斷是不是連兩天出賽
+const usFmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' });
+const usDay = (time) => Date.parse(usFmt.format(new Date(time))) / 864e5;
+
+// 進階戰績：全部由每場比分算出來
+function details(t) {
+  const rec = (test) => { const a = t.list.filter(test), w = a.filter((x) => x.win).length; return { w, l: a.length - w, n: a.length, pct: a.length ? w / a.length : 0 }; };
+  const hasQ = t.list.filter((x) => [...x.q.slice(0, 4), ...x.p.slice(0, 4)].every((v) => v != null));
+  const half = (x) => sum(x.q.slice(0, 2)) - sum(x.p.slice(0, 2));
+  const withQ = new Set(hasQ);
+  t.homeRec = rec((x) => x.home); t.awayRec = rec((x) => !x.home);
+  t.close = rec((x) => Math.abs(x.mine - x.theirs) <= 5);
+  t.b2b = rec((x) => x.b2b);
+  t.ahead = rec((x) => withQ.has(x) && half(x) > 0); t.behind = rec((x) => withQ.has(x) && half(x) < 0);
+  t.quarters = [0, 1, 2, 3].map((i) => {
+    const n = hasQ.length || 1, f = sum(hasQ.map((x) => x.q[i])) / n, a = sum(hasQ.map((x) => x.p[i])) / n;
+    return { f, a, net: f - a };
+  });
+  t.streak = 0;
+  for (const x of [...t.list].reverse()) { if (t.streak && x.win !== t.streak > 0) break; t.streak += x.win ? 1 : -1; }
+}
+
 export function buildStats(games) {
-  const s = Object.fromEntries(IDS.map((id) => [id, { id, w: 0, l: 0, pf: 0, pa: 0, cw: 0, cl: 0, log: [], beat: {} }]));
+  const s = Object.fromEntries(IDS.map((id) => [id, { id, w: 0, l: 0, pf: 0, pa: 0, cw: 0, cl: 0, log: [], list: [], beat: {}, lastDay: null }]));
   for (const g of games) {
-    if (!g.final || !g.counts || !s[g.away] || !s[g.home]) continue;
+    if (!g.final || !s[g.away] || !s[g.home]) continue;
+    const day = usDay(g.time);
+    const b2b = Object.fromEntries([g.away, g.home].map((id) => [id, day - s[id].lastDay === 1]));
+    s[g.away].lastDay = s[g.home].lastDay = day;
+    if (!g.counts) continue;
     const same = TEAMS[g.away][1] === TEAMS[g.home][1];
     for (const [me, foe, mine, theirs] of [[g.away, g.home, g.as, g.hs], [g.home, g.away, g.hs, g.as]]) {
       const t = s[me], win = mine > theirs;
       win ? t.w++ : t.l++;
       if (same) win ? t.cw++ : t.cl++;
       t.pf += mine; t.pa += theirs; t.log.push(win);
+      t.list.push({ win, mine, theirs, home: me === g.home, q: me === g.home ? g.hq : g.aq, p: me === g.home ? g.aq : g.hq, b2b: b2b[me] });
       if (win) t.beat[foe] = (t.beat[foe] || 0) + 1;
     }
   }
@@ -35,6 +62,7 @@ export function buildStats(games) {
     t.ppg = n ? t.pf / n : 0; t.opp = n ? t.pa / n : 0; t.net = t.ppg - t.opp;
     const last = t.log.slice(-10);
     t.w10 = last.filter(Boolean).length; t.l10 = last.length - t.w10;
+    details(t);
   }
   return s;
 }
