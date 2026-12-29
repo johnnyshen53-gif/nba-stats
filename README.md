@@ -6,7 +6,7 @@
 |---|---|
 | `index.html`、`style.css` | 網頁骨架與外觀 |
 | `app.js` | 畫面與按鈕 |
-| `stats.js` | 球隊名稱、代表色、排名與進階戰績計算 |
+| `stats.js` | 球隊名稱、代表色、排名、進階戰績與勝率預測（Elo）計算 |
 | `scripts/update.mjs` | 向 BALLDONTLIE 拿資料，存成 `data/games.json` |
 | `.github/workflows/update.yml` | 每天自動執行的排程 |
 

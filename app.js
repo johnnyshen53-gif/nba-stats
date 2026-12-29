@@ -1,11 +1,11 @@
 // 畫面：讀 data/games.json，依照「目前選了什麼」（state）重畫頁面
-import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings } from './stats.js';
+import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, TOSS_UP } from './stats.js?v=3';
 
 const FAV = 'nba-favs';
 const app = document.getElementById('app');
 const readFavs = () => { try { return [...new Set(JSON.parse(localStorage.getItem(FAV)) || [])].filter((id) => TEAMS[id]); } catch { return []; } };
 const state = { favs: readFavs(), open: false, day: null, game: null, conf: null, left: null, right: null };
-let games = [], stats = {}, info = {};
+let games = [], stats = {}, info = {}, pred = null;
 
 const timeOf = (g) => new Date(g.time).toLocaleTimeString('zh-TW', { timeZone: 'Asia/Taipei', hour: '2-digit', minute: '2-digit', hour12: false });
 const short = (day) => `${+day.slice(5, 7)}/${+day.slice(8)}`;
@@ -35,6 +35,29 @@ function header() {
   </div></header>`;
 }
 
+// 某一場的預測：兩隊百分比（相加一定是 100）與看好哪一隊
+function forecast(g) {
+  const p = pred.home.get(g.id);
+  if (p == null) return null;
+  const h = Math.round(p * 100), toss = Math.max(p, 1 - p) < TOSS_UP;
+  return { h, a: 100 - h, toss, pick: p > 0.5 ? g.home : g.away, top: Math.max(h, 100 - h) };
+}
+
+function forecastBox(g) {
+  const f = forecast(g);
+  if (!f) return '';
+  return `<div><h3>賽前預測勝率</h3><div class="odds"><span><b>${nameOf(g.away)}</b> ${f.a}%</span><span>${f.h}% <b>${nameOf(g.home)}</b></span></div>
+    <div class="oddsbar" aria-hidden="true"><i style="width:${f.a}%;background:${colorOf(g.away)}"></i><i style="width:${f.h}%;background:${colorOf(g.home)}"></i></div>
+    <p class="hint">${f.toss ? '五五波，兩隊差距很小。' : `看好${nameOf(f.pick)}。`}依過去比分、主客場和是否連兩天出賽計算，不含傷兵與輪休。</p></div>`;
+}
+
+function scoreboard() {
+  const tile = (name, [hit, n]) => `<div class="card tile"><span>${name}</span><strong>${n ? pct(hit / n) : '累積中'}</strong><small>${n ? `${n} 場猜對 ${hit} 場` : ''}</small></div>`;
+  const s = pred.score;
+  return `<section><h2>預測成績單</h2><div class="tiles">${tile('本季全部', s.all)}${tile('有把握（勝率 60% 以上）', s.sure)}${tile('五五波（不到 60%）', s.toss)}</div>
+    <p class="foot gap">每場都只用開賽前的比分來猜，從兩隊各打滿 10 場後開始計算。僅供看球參考，請勿用於下注。</p></section>`;
+}
+
 function mine() {
   if (!state.favs.length) return '';
   const row = (id) => {
@@ -53,6 +76,7 @@ function detail(g) {
   const c = colorOf(g.home);
   const mid = g.final ? `${g.as} : ${g.hs}` : g.postponed ? '延期' : timeOf(g);
   let body = `<p class="note">${g.postponed ? '這場比賽延期，新的時間確定後會自動更新。' : '比賽結束後，比分會在下一次更新時出現。'}</p>`;
+  if (!g.postponed && !g.final) body = forecastBox(g) + body;
   if (g.final && [...g.aq, ...g.hq].every((x) => x != null)) {
     const n = Math.max(g.aq.length, g.hq.length);
     const names = Array.from({ length: n }, (_, i) => i < 4 ? `第${'一二三四'[i]}節` : n === 5 ? '延長' : `延長${i - 3}`);
@@ -65,6 +89,8 @@ function detail(g) {
     body = `<div class="scroll"><table><thead><tr><th scope="col">各節得分</th>${names.map((x) => `<th scope="col">${x}</th>`).join('')}<th scope="col">總分</th></tr></thead>
       <tbody>${line(g.away, g.aq, g.as)}${line(g.home, g.hq, g.hs)}</tbody></table></div>
       <div><h3>各節結束時的領先分數</h3><div class="leads">${lead.join('')}</div></div>`;
+    const f = forecast(g), win = g.hs > g.as ? g.home : g.away;
+    if (f) body += `<p class="hint">賽前預測：${nameOf(f.pick)} ${f.top}%${f.toss ? '（五五波）' : ''}，${f.pick === win ? '猜對' : '猜錯'}</p>`;
   } else if (g.final) body = '<p class="note">這場比賽沒有提供各節得分。</p>';
   return `<div class="card detail"><div class="score" style="background:${c}">
       <div><small>客隊　${rec(g.away)}</small><strong>${nameOf(g.away)}</strong></div><div class="big">${mid}</div><div class="r"><small>主隊　${rec(g.home)}</small><strong>${nameOf(g.home)}</strong></div>
@@ -77,10 +103,10 @@ function gamesPage() {
   const cur = list.find((g) => g.id === state.game) || list[0];
   const item = (g) => {
     const on = g === cur, aw = g.final && g.as > g.hs, hw = g.final && g.hs > g.as;
-    const right = g.postponed ? '延期' : timeOf(g);
+    const right = g.postponed ? '延期' : timeOf(g), f = g.final || g.postponed ? null : forecast(g);
     return `<button id="g-${g.id}" class="game" data-game="${g.id}" aria-pressed="${on}" ${on ? `style="border-color:${colorOf(g.home)}"` : ''}>
       <span class="${aw ? 'win' : ''}">${nameOf(g.away)}</span><span class="num ${aw ? 'win' : ''}">${g.final ? g.as : right}</span>
-      <span class="${hw ? 'win' : ''}">${nameOf(g.home)}<i style="background:${colorOf(g.home)}">主場</i></span><span class="num ${hw ? 'win' : ''}">${g.final ? g.hs : ''}</span></button>`;
+      <span class="${hw ? 'win' : ''}">${nameOf(g.home)}<i style="background:${colorOf(g.home)}">主場</i></span><span class="num ${hw ? 'win' : ''}">${g.final ? g.hs : f ? `<small>${f.toss ? '五五波' : `${nameOf(f.pick)} ${f.top}%`}</small>` : ''}</span></button>`;
   };
   const top = (conf) => `<table><thead><tr><th scope="col">${conf}</th><th scope="col">勝</th><th scope="col">敗</th><th scope="col">勝率</th></tr></thead><tbody>
     ${standings(stats, conf).slice(0, 5).map((t) => `<tr class="${isFav(t.id) ? 'hl' : ''}"><th scope="row"><span class="rank">${t.rank}</span>${teamLink(t.id)}</th><td>${t.w}</td><td>${t.l}</td><td>${pct(t.pct)}</td></tr>`).join('')}</tbody></table>`;
@@ -89,6 +115,7 @@ function gamesPage() {
       <div class="days"><button id="prev" data-day="${shift(day, -1)}">前一天</button><input id="date" type="date" aria-label="選擇日期" value="${day}"><button id="next" data-day="${shift(day, 1)}">後一天</button><button id="latest" class="on" data-day="${info.latest}">最新結果</button></div></div>
     ${mine()}
     ${cur ? `<section class="games" aria-label="比賽"><div class="list">${list.map(item).join('')}</div>${detail(cur)}</section>` : '<p class="note">這一天沒有比賽，可以按「前一天」或「後一天」看看。</p>'}
+    ${scoreboard()}
     <section><div class="head"><h2>分區前五名</h2><a href="#teams">看完整排名</a></div><div class="two">${top('東區')}${top('西區')}</div></section>`;
 }
 
@@ -124,8 +151,9 @@ function teamPage() {
   const next = all.filter((g) => !g.final && !g.postponed && Date.parse(g.time) > Date.parse(info.updated) - 6 * 36e5).slice(0, 5);
   const row = (g) => {
     const home = g.home === id, foe = home ? g.away : g.home, [m, o] = home ? [g.hs, g.as] : [g.as, g.hs], day = dayOf(g.time);
-    return `<button class="line" id="l-${g.id}" data-goto="${g.id}"><span class="when">${short(day)}（${week(day)}）</span><span>${home ? '主場' : '客場'}對${nameOf(foe)}</span>
-      ${g.final ? `<b class="${m > o ? 'pos' : 'neg'}">${m > o ? '勝' : '敗'}</b><span class="num">${m} : ${o}</span>` : `<span></span><span class="num">${timeOf(g)}</span>`}</button>`;
+    const f = g.final ? null : forecast(g);
+    return `<button class="line ${g.final ? '' : 'next'}" id="l-${g.id}" data-goto="${g.id}"><span class="when">${short(day)}（${week(day)}）</span><span>${home ? '主場' : '客場'}對${nameOf(foe)}</span>
+      ${g.final ? `<b class="${m > o ? 'pos' : 'neg'}">${m > o ? '勝' : '敗'}</b><span class="num">${m} : ${o}</span>` : `<span class="chance">${f ? `勝率 ${home ? f.h : f.a}%` : ''}</span><span class="num">${timeOf(g)}</span>`}</button>`;
   };
   return `<a class="back" href="#teams">回球隊排名</a>
     <div class="hero" style="background:${colorOf(id)}"><div><h1>${nameOf(id)}</h1><p>${conf}第 ${rank} 名　${t.w} 勝 ${t.l} 敗（${pct(t.pct)}）</p></div>
@@ -135,7 +163,7 @@ function teamPage() {
     <section><h2>四節強弱</h2><div class="card pad"><p>${t.n ? `${cn(order[0])}表現最好，${cn(order[3])}最弱。` : ''}長條往右代表平均贏分，往左代表平均輸分。</p>${quarterChart([id])}</div></section>
     <div class="two"><section><h2>最近 10 場</h2><div class="card">${past.map(row).join('') || '<p class="pad">還沒有比賽</p>'}</div></section>
     <section><h2>接下來 5 場</h2><div class="card">${next.map(row).join('') || '<p class="pad">目前沒有排定</p>'}</div></section></div>
-    <p class="foot">點任何一場可以看該場比分。戰績只計例行賽。</p>`;
+    <p class="foot">點任何一場可以看該場比分。戰績只計例行賽。勝率是依過去比分推算的預測，不含傷兵與輪休。</p>`;
 }
 
 function comparePage() {
@@ -212,6 +240,7 @@ try {
   info = await res.json();
   games = info.games;
   stats = buildStats(games);
+  pred = buildPredictions(games);
   const last = games.filter((g) => g.final).at(-1) || games[0];
   info.latest = last ? dayOf(last.time) : dayOf(Date.now());
   state.day = info.latest;

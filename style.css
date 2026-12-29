@@ -124,6 +124,15 @@ tbody .team { display: inline-flex; align-items: center; min-height: 43px; }
 .line:focus-visible { outline-offset: -3px; }
 .when { color: var(--mute); }
 
+.odds { display: flex; justify-content: space-between; gap: 16px; font-size: 18px; font-variant-numeric: tabular-nums; }
+.oddsbar { display: flex; gap: 4px; height: 18px; margin: 6px 0 10px; }
+.oddsbar i { min-width: 4px; }
+.hint { color: var(--mute); font-size: 15px; }
+.gap { margin-top: 10px; }
+.game small { font-family: 'Fira Sans', 'Noto Sans TC', 'PingFang TC', sans-serif; color: var(--mute); }
+.line.next { grid-template-columns: 92px minmax(0, 1fr) 84px 56px; }
+.chance { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+
 @media (max-width: 600px) {
   .hero { padding: 18px 16px; }
   .hero h1 { font-size: 30px; }
@@ -136,6 +145,7 @@ tbody .team { display: inline-flex; align-items: center; min-height: 43px; }
   .qname span { display: block; margin: 0; line-height: 1.4; }
   .qrow { grid-template-columns: 72px minmax(0, 1fr) 52px; gap: 8px; font-size: 14px; }
   .line { grid-template-columns: 82px minmax(0, 1fr) 22px 88px; padding: 0 12px; font-size: 15px; }
+  .line.next { grid-template-columns: 82px minmax(0, 1fr) 80px 52px; }
   .vals > span { font-size: 17px; }
   h1 { font-size: 25px; }
   .bar, main { padding-left: 16px; padding-right: 16px; }
