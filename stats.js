@@ -154,7 +154,7 @@ export function sheetScore(away, home, { fa = {}, fh = {}, injury = 5, rest = 5,
 
 // 用本季比賽回測評分表的自動項目（傷兵與四大要素以 5 比 5 計），一樣只用賽前資料
 export function sheetRecord(games, rest) {
-  const m = {}, road = {}, court = {}, all = [0, 0], high = [0, 0];
+  const m = {}, road = {}, court = {}, all = [0, 0], high = [0, 0], picks = new Map(); // picks：比賽編號 → 賽前看好哪隊、是否明顯優勢
   const add = (o, id, win) => { o[id] ??= { w: 0, n: 0 }; o[id].n++; if (win) o[id].w++; };
   const mean = (a) => a.length ? sum(a) / a.length : 0;
   const of = (id) => ({ net: mean(m[id] || []), net10: mean((m[id] || []).slice(-10)) });
@@ -165,10 +165,11 @@ export function sheetRecord(games, rest) {
       const hit = s.home > s.away === g.hs > g.as ? 1 : 0;
       all[0] += hit; all[1]++;
       if (s.level === 2) { high[0] += hit; high[1]++; }
+      picks.set(g.id, { team: s.home > s.away ? g.home : g.away, sure: s.level === 2 });
     }
     if (g.counts) { (m[g.home] ??= []).push(g.hs - g.as); (m[g.away] ??= []).push(g.as - g.hs); add(court, g.home, g.hs > g.as); add(road, g.away, g.as > g.hs); }
   }
-  return { all, high };
+  return { all, high, picks };
 }
 
 // 傷兵換算器：每名缺陣球員讓球隊少幾分 =（DPM − 替補水準）× 上場分鐘 ÷ 48

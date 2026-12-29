@@ -1,5 +1,5 @@
 // 畫面：讀 data/games.json，依照「目前選了什麼」（state）重畫頁面
-import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, settle } from './stats.js?v=9';
+import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, settle } from './stats.js?v=10';
 
 const FAV = 'nba-favs';
 const app = document.getElementById('app');
@@ -146,8 +146,10 @@ function sheetRefresh(g, box) {
 
 // ---- 模擬投注：全部是假錢，只存在自己的瀏覽器 ----
 const BETS = 'nba-bets';
-const sim = (() => { try { const s = JSON.parse(localStorage.getItem(BETS)) || {}; return { budget: s.budget || 500, bets: Array.isArray(s.bets) ? s.bets : [] }; } catch { return { budget: 500, bets: [] }; } })();
-const saveSim = () => { try { localStorage.setItem(BETS, JSON.stringify(sim)); } catch {} };
+const readSim = () => { try { const s = JSON.parse(localStorage.getItem(BETS)) || {}; return { budget: s.budget || 500, bets: Array.isArray(s.bets) ? s.bets : [] }; } catch { return { budget: 500, bets: [] }; } };
+const sim = readSim();
+const saveSim = () => { try { localStorage.setItem(BETS, JSON.stringify(sim)); } catch {} autoSave(); };
+addEventListener('storage', (e) => { if (e.key === BETS) { Object.assign(sim, readSim()); if (page() === 'sim') render(); } }); // 同時開兩個分頁時，紀錄保持一致
 const odds = {}; // 輸入中的賠率：{ 比賽編號: { 球隊: 賠率 } }
 const gameOf = (id) => games.find((g) => g.id === id);
 const money = (v) => Math.round(Math.abs(v)).toLocaleString('en-US');
@@ -189,6 +191,129 @@ function buy(g, id) {
   saveSim(); render();
 }
 
+// ---- 紀錄備份：自動存成電腦裡的檔案（只有電腦版 Chrome、Edge 支援），也可手動匯出匯入 ----
+// state：off 還沒設定、on 自動存檔中、ask 等你按允許、differ 檔案裡有這裡沒有的紀錄、lost 檔案不見了
+const backup = { state: 'off', file: null, at: '', msg: '' };
+const canAuto = 'showSaveFilePicker' in window;
+
+// 檔案位置要記在瀏覽器的小資料庫（IndexedDB），localStorage 只能存文字
+const store = (mode, run) => new Promise((ok, no) => {
+  const open = indexedDB.open('nba-backup', 1);
+  open.onupgradeneeded = () => open.result.createObjectStore('kv');
+  open.onerror = () => no(open.error);
+  open.onsuccess = () => { const tx = open.result.transaction('kv', mode), q = run(tx.objectStore('kv')); tx.oncomplete = () => { open.result.close(); ok(q.result); }; tx.onerror = () => no(tx.error); };
+});
+
+function backupText() { // 比賽、結果、拿回 只是方便你打開檔案時看，匯入時不會用到
+  const bets = sim.bets.map((b) => {
+    const g = gameOf(b.game), back = settle(b, g);
+    return { ...b, 比賽: g ? `${dayOf(g.time)} ${nameOf(g.away)}對${nameOf(g.home)}` : '', 結果: back === null ? '等待結果' : g.postponed ? '延期退回' : back > 0 ? '贏' : '輸', 拿回: back };
+  });
+  return JSON.stringify({ type: 'nba-bets', version: 1, saved: new Date().toISOString(), budget: sim.budget, bets }, null, 2);
+}
+
+// 檔案可能被改過，每一筆都檢查，不合格的略過
+function parseBackup(text) {
+  const d = JSON.parse(text);
+  if (d?.type !== 'nba-bets' || !Array.isArray(d.bets)) throw new Error('格式不符');
+  const num = (v) => typeof v === 'number' && Number.isFinite(v);
+  const bets = d.bets.filter((b) => b && num(b.id) && num(b.game) && TEAMS[b.team] && num(b.odds) && b.odds > 1 && b.odds <= 50 && num(b.stake) && b.stake >= 100 && num(b.p) && b.p >= 0 && b.p <= 1)
+    .map(({ id, game, team, odds, stake, p, sure }) => ({ id, game, team, odds, stake, p, sure: sure === true }));
+  return { budget: num(d.budget) && d.budget >= 100 ? d.budget : 500, bets, skipped: d.bets.length - bets.length };
+}
+const extra = (file) => { const have = new Set(sim.bets.map((b) => b.id)); return file.bets.filter((b) => !have.has(b.id)); };
+function merge(file) {
+  const add = extra(file);
+  if (!sim.bets.length) sim.budget = file.budget;
+  sim.bets = [...sim.bets, ...add].sort((a, b) => a.id - b.id);
+  saveSim();
+  return `已加入 ${add.length} 筆紀錄${file.skipped ? `，略過 ${file.skipped} 筆格式不對的` : ''}。`;
+}
+
+const showBackup = () => { const box = document.getElementById('backup'); if (box) box.innerHTML = backupBox(); };
+const nowText = () => new Date().toLocaleTimeString('zh-TW', { timeZone: 'Asia/Taipei', hour: '2-digit', minute: '2-digit', hour12: false });
+function backupFail(err) {
+  if (err.name === 'NotFoundError') backup.state = 'lost';
+  else if (err.name === 'NotAllowedError') backup.state = 'ask';
+  else { backup.state = 'ask'; backup.msg = '剛才沒有存成功，請再按一次。'; console.error(err); }
+  showBackup();
+}
+
+let writing = Promise.resolve();
+function autoSave() { // 排隊寫入，避免連續下注時互相蓋到
+  if (backup.state !== 'on') return writing;
+  return writing = writing.then(async () => {
+    if (backup.state !== 'on') return;
+    await backup.file.getFile(); // 檔案被刪或移走時，這裡會先發現
+    const out = await backup.file.createWritable();
+    await out.write(backupText()); await out.close();
+    backup.at = nowText(); backup.msg = ''; showBackup();
+  }).catch(backupFail);
+}
+
+// 開始存檔前先看檔案：如果檔案裡有這裡沒有的紀錄，先問，不直接蓋掉
+async function startBackup() {
+  try {
+    const text = await (await backup.file.getFile()).text();
+    if (text.trim() && extra(parseBackup(text)).length) { backup.state = 'differ'; showBackup(); return; }
+    backup.state = 'on'; await autoSave();
+  } catch (err) {
+    if (err instanceof SyntaxError || err.message === '格式不符') { backup.state = 'lost'; showBackup(); } else backupFail(err);
+  }
+}
+
+async function resumeBackup() { // 打開網站時接回上次的檔案
+  if (!canAuto) return;
+  try {
+    backup.file = await store('readonly', (s) => s.get('file')) || null;
+    if (!backup.file) return;
+    if (await backup.file.queryPermission({ mode: 'readwrite' }) === 'granted') await startBackup();
+    else { backup.state = 'ask'; showBackup(); }
+  } catch (err) { console.error(err); }
+}
+
+function download() {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([backupText()], { type: 'application/json' }));
+  a.download = `NBA模擬投注紀錄-${dayOf(Date.now())}.json`;
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+async function backupAction(act) {
+  backup.msg = '';
+  try {
+    if (act === 'export') return download();
+    if (act === 'import') return document.getElementById('bk-file').click();
+    if (act === 'pick') {
+      const file = await showSaveFilePicker({ suggestedName: `NBA模擬投注紀錄-${dayOf(Date.now())}.json`, startIn: 'documents', types: [{ description: '模擬投注紀錄', accept: { 'application/json': ['.json'] } }] });
+      backup.file = file; backup.state = 'on';
+      await store('readwrite', (s) => s.put(file, 'file'));
+      return autoSave();
+    }
+    if (act === 'allow') {
+      if (await backup.file.requestPermission({ mode: 'readwrite' }) === 'granted') return startBackup();
+      backup.msg = '還沒有允許，所以目前沒有自動存檔。';
+    }
+    if (act === 'restore') { const file = parseBackup(await (await backup.file.getFile()).text()); backup.state = 'on'; const msg = merge(file); await writing; if (backup.state === 'on') backup.msg = msg; render(); return; }
+    if (act === 'keep') { if (!confirm('檔案裡多出來的紀錄會被蓋掉，確定嗎？')) return; backup.state = 'on'; return autoSave(); }
+    if (act === 'stop') { backup.state = 'off'; backup.file = null; await store('readwrite', (s) => s.delete('file')); backup.msg = '已停止自動存檔，原本的檔案還在。'; }
+  } catch (err) { if (err.name !== 'AbortError') { console.error(err); backup.msg = '沒有成功，請再試一次。'; } }
+  showBackup();
+}
+
+function backupBox() {
+  const btn = (act, text, on) => `<button id="bk-${act}" data-backup="${act}"${on ? ' class="on"' : ''}>${text}</button>`;
+  const pick = btn('pick', '選擇自動存檔位置', true), manual = btn('export', '匯出紀錄') + btn('import', '匯入紀錄');
+  const [text, buttons] = !canAuto ? ['這個瀏覽器不支援自動存檔，請改用電腦版 Chrome，或定期按「匯出紀錄」。', ''] : {
+    off: [`還沒有開啟自動存檔。選一次位置（建議放「文件」資料夾），之後每次下注都會自動存檔。${sim.bets.length ? '' : '如果以前存過檔，請先按「匯入紀錄」。'}`, pick],
+    on: [`<b class="pos">自動存檔中</b>${backup.at ? `，上次存檔 ${backup.at}` : ''}`, btn('stop', '停止自動存檔')],
+    ask: ['<b class="neg">自動存檔暫停中。</b>瀏覽器重新打開後，需要你按一次允許才能繼續存檔。', btn('allow', '允許並繼續存檔', true)],
+    differ: ['<b class="neg">存檔裡有一些紀錄，這個瀏覽器沒有。</b>先選要怎麼處理，才會繼續自動存檔。', btn('restore', '還原存檔裡的紀錄', true) + btn('keep', '以目前畫面為準')],
+    lost: ['<b class="neg">找不到存檔，或檔案內容壞了。</b>紀錄還在這個瀏覽器裡，請重新選一個存檔位置。', pick],
+  }[backup.state];
+  return `<p>${text}</p><div class="row left">${buttons}${manual}</div>${backup.msg ? `<p class="hint">${backup.msg}</p>` : ''}`;
+}
+
 function simPage() {
   const rows = sim.bets.map((b) => ({ ...b, g: gameOf(b.game), back: settle(b, gameOf(b.game)) })).sort((a, b) => (b.g?.time || '').localeCompare(a.g?.time || '') || b.id - a.id);
   const total = (list) => {
@@ -214,7 +339,8 @@ function simPage() {
       ${line('有把握的比賽', rows.filter((b) => b.sure))}${line('其他比賽', rows.filter((b) => !b.sure))}${line('划算（勝率 × 賠率 ≥ 1）', rows.filter((b) => b.p * b.odds >= 1))}${line('不划算', rows.filter((b) => b.p * b.odds < 1))}</tbody></table></div></section>
     <section><h2>全部紀錄</h2><div class="card scroll"><table class="wide sm"><thead><tr><th scope="col">日期</th><th scope="col" class="tl">比賽</th><th scope="col" class="tl">買的球隊</th>${['賠率', '金額', '結果', '輸贏'].map((x) => `<th scope="col">${x}</th>`).join('')}</tr></thead><tbody>${rows.map(bet).join('')}</tbody></table></div></section>
     <div class="row left"><button id="wipe" data-wipe="1">清除全部紀錄</button></div>` : ''}
-    <p class="foot">紀錄只存在這個瀏覽器，換裝置或清除瀏覽資料就會不見。開賽後不能補下或取消，結果在每天更新後自動結算。未滿 18 歲不得購買運動彩券。</p>`;
+    <section><h2>紀錄備份</h2><div class="card pad"><div id="backup" aria-live="polite">${backupBox()}</div><input id="bk-file" type="file" accept=".json,application/json" aria-label="選擇要匯入的紀錄檔" hidden></div></section>
+    <p class="foot">紀錄存在這個瀏覽器，換裝置時請用匯出和匯入搬過去。開賽後不能補下或取消，結果在每天更新後自動結算。未滿 18 歲不得購買運動彩券。</p>`;
 }
 
 function scoreboard() {
@@ -395,7 +521,8 @@ app.addEventListener('click', (e) => {
   const d = b.dataset;
   if (d.buy) { buy(gameOf(+b.closest('.bet').dataset.gameId), d.buy); return; }
   if (d.unbet) { sim.bets = sim.bets.filter((x) => x.id !== +d.unbet); saveSim(); }
-  if (d.wipe) { if (!confirm('確定清除全部模擬投注紀錄嗎？清除後無法復原。')) return; sim.bets = []; saveSim(); }
+  if (d.backup) { backupAction(d.backup); return; }
+  if (d.wipe) { if (!confirm(`確定清除全部模擬投注紀錄嗎？${backup.state === 'on' ? '自動存檔的檔案也會一起清空。' : ''}清除後無法復原，想保留請先匯出。`)) return; sim.bets = []; saveSim(); }
   if (d.addout || d.delout) {
     const box = b.closest('.sheet'), g = games.find((x) => x.id === +box.dataset.gameId), mine = (sheet.games[g.id] ??= {});
     const outs = (mine.outs ??= []);
@@ -438,6 +565,10 @@ app.addEventListener('input', (e) => {
 });
 app.addEventListener('change', (e) => {
   const t = e.target;
+  if (t.id === 'bk-file') {
+    t.files[0]?.text().then((text) => { backup.msg = merge(parseBackup(text)); }).catch(() => { backup.msg = '這個檔案不是模擬投注紀錄，沒有匯入。'; }).then(async () => { const m = backup.msg; await writing; backup.msg = m; render(); });
+    return;
+  }
   if (t.closest('.sheet, .bet')) return;
   if (t.id === 'budget') { const n = parseFloat(t.value); if (n >= 100) { sim.budget = n; saveSim(); } }
   else if (t.dataset.fav) setFavs(t.checked ? [...state.favs, t.dataset.fav] : state.favs.filter((x) => x !== t.dataset.fav));
@@ -460,6 +591,7 @@ try {
   info.latest = last ? dayOf(last.time) : dayOf(Date.now());
   state.day = info.latest;
   render();
+  resumeBackup(); // 接回自動存檔，順便把新的比賽結果寫進檔案
 } catch (err) {
   console.error(err);
   app.innerHTML = '<main><h1>資料讀取失敗</h1><p class="note">請檢查網路後重新整理頁面。</p></main>';

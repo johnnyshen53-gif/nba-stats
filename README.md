@@ -5,7 +5,7 @@
 | 檔案 | 用途 |
 |---|---|
 | `index.html`、`style.css` | 網頁骨架與外觀 |
-| `app.js` | 畫面、按鈕與模擬投注（假錢，存在瀏覽器） |
+| `app.js` | 畫面、按鈕與模擬投注（假錢，存在瀏覽器，可自動備份成檔案） |
 | `stats.js` | 球隊名稱、代表色、排名、進階戰績與勝率預測（Elo）、賽前評分表計算 |
 | `scripts/update.mjs` | 向 BALLDONTLIE 拿資料，存成 `data/games.json` |
 | `.github/workflows/update.yml` | 每天自動執行的排程 |
@@ -13,3 +13,7 @@
 金鑰只放在 GitHub 的 Secrets（名稱 `BALLDONTLIE_API_KEY`），不要寫進任何檔案。
 
 在自己電腦預覽：在這個資料夾執行 `python3 -m http.server 8000`，再打開 http://localhost:8000
+
+## 驗證過去的賠率
+
+`node scripts/check-odds.mjs`：用 JBot 整理的台灣運彩賠率，算過去 30 天照預測投注的結果。只能手動執行，不可放進排程；賠率存在 `.odds/`，不會上傳。
