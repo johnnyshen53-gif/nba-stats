@@ -29,6 +29,8 @@ function details(t) {
   t.homeRec = rec((x) => x.home); t.awayRec = rec((x) => !x.home);
   t.close = rec((x) => Math.abs(x.mine - x.theirs) <= 5);
   t.b2b = rec((x) => x.b2b);
+  t.vs = { 東區: rec((x) => TEAMS[x.foe][1] === '東區'), 西區: rec((x) => TEAMS[x.foe][1] === '西區') }; // 只供參考，實測列入評分不會更準
+  t.against = (id) => rec((x) => x.foe === id);
   t.ahead = rec((x) => withQ.has(x) && half(x) > 0); t.behind = rec((x) => withQ.has(x) && half(x) < 0);
   t.quarters = [0, 1, 2, 3].map((i) => {
     const n = hasQ.length || 1, f = sum(hasQ.map((x) => x.q[i])) / n, a = sum(hasQ.map((x) => x.p[i])) / n;
@@ -52,7 +54,7 @@ export function buildStats(games) {
       win ? t.w++ : t.l++;
       if (same) win ? t.cw++ : t.cl++;
       t.pf += mine; t.pa += theirs; t.log.push(win);
-      t.list.push({ win, mine, theirs, home: me === g.home, q: me === g.home ? g.hq : g.aq, p: me === g.home ? g.aq : g.hq, b2b: b2b[me] });
+      t.list.push({ win, foe, mine, theirs, home: me === g.home, q: me === g.home ? g.hq : g.aq, p: me === g.home ? g.aq : g.hq, b2b: b2b[me] });
       if (win) t.beat[foe] = (t.beat[foe] || 0) + 1;
     }
   }

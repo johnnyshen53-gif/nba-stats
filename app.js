@@ -1,5 +1,5 @@
 // 畫面：讀 data/games.json，依照「目前選了什麼」（state）重畫頁面
-import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore } from './stats.js?v=7';
+import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore } from './stats.js?v=8';
 
 const FAV = 'nba-favs';
 const app = document.getElementById('app');
@@ -147,7 +147,7 @@ function sheetRefresh(g, box) {
 function scoreboard() {
   const tile = (name, [hit, n]) => `<div class="card tile"><span>${name}</span><strong>${n ? pct(hit / n) : '累積中'}</strong><small>${n ? `${n} 場猜對 ${hit} 場` : ''}</small></div>`;
   const s = pred.score;
-  return `<section><h2>預測成績單</h2><div class="tiles">${tile('本季全部', s.all)}${tile('有把握（勝率 60% 以上）', s.sure)}${tile('五五波（不到 60%）', s.toss)}</div>
+  return `<section><h2>預測成績單</h2><div class="tiles three">${tile('本季全部', s.all)}${tile('有把握（勝率 60% 以上）', s.sure)}${tile('五五波（不到 60%）', s.toss)}</div>
     <p class="foot gap">每場都只用開賽前的比分來猜，從兩隊各打滿 10 場後開始計算。僅供看球參考，請勿用於下注。</p></section>`;
 }
 
@@ -233,21 +233,24 @@ function quarterChart(ids) {
   }).join('')}</div></div>`).join('')}</div>`;
 }
 
+// 從某一隊的角度顯示一場比賽，點了會跳到那場
+function gameLine(g, id) {
+  const home = g.home === id, foe = home ? g.away : g.home, [m, o] = home ? [g.hs, g.as] : [g.as, g.hs], day = dayOf(g.time);
+  const f = g.final ? null : forecast(g);
+  return `<button class="line ${g.final ? '' : 'next'}" id="l-${g.id}" data-goto="${g.id}"><span class="when">${short(day)}（${week(day)}）</span><span>${home ? '主場' : '客場'}對${nameOf(foe)}</span>
+    ${g.final ? `<b class="${m > o ? 'pos' : 'neg'}">${m > o ? '勝' : '敗'}</b><span class="num">${m} : ${o}</span>` : `<span class="chance">${f ? `勝率 ${home ? f.h : f.a}%` : ''}</span><span class="num">${timeOf(g)}</span>`}</button>`;
+}
+
 function teamPage() {
   const id = teamId(), t = stats[id], conf = TEAMS[id][1];
   const rank = standings(stats, conf).find((x) => x.id === id).rank;
   const streak = t.streak ? `${Math.abs(t.streak)} 連${t.streak > 0 ? '勝' : '敗'}` : '還沒有比賽';
-  const tiles = [['主場', t.homeRec], ['客場', t.awayRec], ['5 分內的比賽', t.close], ['連兩天出賽的第二場', t.b2b], ['半場領先時', t.ahead], ['半場落後時', t.behind]];
+  const tiles = [['主場', t.homeRec], ['客場', t.awayRec], ['5 分內的比賽', t.close], ['連兩天出賽的第二場', t.b2b], ['半場領先時', t.ahead], ['半場落後時', t.behind], ['對東區', t.vs.東區], ['對西區', t.vs.西區]];
   const order = [0, 1, 2, 3].sort((a, b) => t.quarters[b].net - t.quarters[a].net), cn = (i) => `第${'一二三四'[i]}節`;
   const all = games.filter((g) => g.home === id || g.away === id);
   const past = all.filter((g) => g.final).slice(-10).reverse();
   const next = all.filter((g) => !g.final && !g.postponed && Date.parse(g.time) > Date.parse(info.updated) - 6 * 36e5).slice(0, 5);
-  const row = (g) => {
-    const home = g.home === id, foe = home ? g.away : g.home, [m, o] = home ? [g.hs, g.as] : [g.as, g.hs], day = dayOf(g.time);
-    const f = g.final ? null : forecast(g);
-    return `<button class="line ${g.final ? '' : 'next'}" id="l-${g.id}" data-goto="${g.id}"><span class="when">${short(day)}（${week(day)}）</span><span>${home ? '主場' : '客場'}對${nameOf(foe)}</span>
-      ${g.final ? `<b class="${m > o ? 'pos' : 'neg'}">${m > o ? '勝' : '敗'}</b><span class="num">${m} : ${o}</span>` : `<span class="chance">${f ? `勝率 ${home ? f.h : f.a}%` : ''}</span><span class="num">${timeOf(g)}</span>`}</button>`;
-  };
+  const row = (g) => gameLine(g, id);
   return `<a class="back" href="#teams">回球隊排名</a>
     <div class="hero" style="background:${colorOf(id)}"><div><h1>${nameOf(id)}</h1><p>${conf}第 ${rank} 名　${t.w} 勝 ${t.l} 敗（${pct(t.pct)}）</p></div>
       <div class="now"><small>目前</small><strong>${streak}</strong></div>
@@ -257,6 +260,19 @@ function teamPage() {
     <div class="two"><section><h2>最近 10 場</h2><div class="card">${past.map(row).join('') || '<p class="pad">還沒有比賽</p>'}</div></section>
     <section><h2>接下來 5 場</h2><div class="card">${next.map(row).join('') || '<p class="pad">目前沒有排定</p>'}</div></section></div>
     <p class="foot">點任何一場可以看該場比分。戰績只計例行賽。勝率是依過去比分推算的預測，不含傷兵與輪休。</p>`;
+}
+
+// 對戰參考：分區戰績與本季交手，只顯示、不計入評分
+function matchup(L, R) {
+  const cL = TEAMS[L][1], cR = TEAMS[R][1], a = stats[L].vs[cR], b = stats[R].vs[cL], h = stats[L].against(R);
+  const met = games.filter((g) => (g.home === L && g.away === R) || (g.home === R && g.away === L));
+  const past = met.filter((g) => g.final).reverse(), next = met.filter((g) => !g.final && !g.postponed);
+  const row = (x, name, y) => `<div class="vals"><span>${x}</span><em>${name}</em><span class="r">${y}</span></div>`;
+  return `<section><h2>對戰參考</h2><div class="card"><div class="pad refs">
+      ${row(wl(a), cL === cR ? `對${cR}球隊` : `${nameOf(L)}對${cR}　${nameOf(R)}對${cL}`, wl(b))}
+      ${row(h.n ? `${h.w} 勝` : '—', '本季交手', h.n ? `${h.l} 勝` : '—')}</div>
+      ${past.map((g) => gameLine(g, L)).join('')}${next.slice(0, 3).map((g) => gameLine(g, L)).join('')}</div>
+    <p class="foot gap">${past.length ? past.filter((g) => !g.counts).map((g) => `${short(dayOf(g.time))} 那場是錦標賽冠軍戰或季後賽，不計入例行賽戰績。`).join('') : '兩隊本季還沒交手。'}比賽以${nameOf(L)}的角度顯示。這些只供參考，不計入評分，因為場次少，實測加進去不會更準。</p></section>`;
 }
 
 function comparePage() {
@@ -280,6 +296,7 @@ function comparePage() {
   return `<div class="narrow"><div class="head"><div><h1>球隊對比</h1><p>長條越長數字越大，粗體是那一項表現較好的一方</p></div></div>
     <div class="card"><div class="sides">${side(L, 'left', R, '左邊', wins)}${side(R, 'right', L, '右邊', wr)}</div><div class="metrics">${bars}</div></div>
     <section><h2>四節比較</h2><div class="card pad"><p>長條往右代表那一節平均贏分，往左代表平均輸分。</p>${quarterChart([L, R])}</div></section>
+    ${matchup(L, R)}
     <p class="foot">場均失分越低越好，所以粗體標在數字較小的一方。主場、客場和 5 分內的比賽依勝率比較。</p></div>`;
 }
 
