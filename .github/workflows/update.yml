@@ -1,0 +1,51 @@
+name: 每日更新並上線
+on:
+  schedule:
+    - cron: '17 7 * * *' # UTC 07:17，也就是台灣 15:17
+  workflow_dispatch: # 允許手動按按鈕執行
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: site
+  cancel-in-progress: false
+
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 拿最新比賽資料
+        run: node scripts/update.mjs
+        env:
+          BALLDONTLIE_API_KEY: ${{ secrets.BALLDONTLIE_API_KEY }}
+      - name: 存下資料
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/games.json
+          git diff --cached --quiet || git commit -m "更新比賽資料"
+          git pull --rebase
+          git push
+      - name: 準備網站檔案
+        run: |
+          mkdir -p _site/data
+          cp index.html style.css app.js stats.js _site/
+          cp data/games.json _site/data/
+      - uses: actions/upload-pages-artifact@v3
+      - id: deploy
+        uses: actions/deploy-pages@v4

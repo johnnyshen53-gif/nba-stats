@@ -1,0 +1,15 @@
+# NBA 數據站
+
+自己和朋友看的 NBA 數據網站。每天台灣時間 15:17 左右，GitHub 會自動拿最新比賽並更新網站。
+
+| 檔案 | 用途 |
+|---|---|
+| `index.html`、`style.css` | 網頁骨架與外觀 |
+| `app.js` | 畫面與按鈕 |
+| `stats.js` | 球隊名稱、代表色、排名計算 |
+| `scripts/update.mjs` | 向 BALLDONTLIE 拿資料，存成 `data/games.json` |
+| `.github/workflows/update.yml` | 每天自動執行的排程 |
+
+金鑰只放在 GitHub 的 Secrets（名稱 `BALLDONTLIE_API_KEY`），不要寫進任何檔案。
+
+在自己電腦預覽：在這個資料夾執行 `python3 -m http.server 8000`，再打開 http://localhost:8000
