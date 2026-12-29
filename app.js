@@ -43,6 +43,15 @@ function forecast(g) {
   return { h, a: 100 - h, toss, pick: p > 0.5 ? g.home : g.away, top: Math.max(h, 100 - h) };
 }
 
+// 打完的比賽：賽前看好的隊有沒有贏
+const guessed = (g, f) => f.pick === (g.hs > g.as ? g.home : g.away);
+function mark(g) {
+  const f = g.final && !g.postponed ? forecast(g) : null;
+  if (!f) return '';
+  const ok = guessed(g, f);
+  return `<span class="mark ${ok ? 'ok' : 'miss'}"><b>${ok ? '✓ 猜對' : '✗ 猜錯'}</b> 賽前看好${nameOf(f.pick)} ${f.top}%${f.toss ? '（五五波）' : ''}</span>`;
+}
+
 function forecastBox(g) {
   const f = forecast(g);
   if (!f) return '';
@@ -381,8 +390,8 @@ function detail(g) {
     body = `<div class="scroll"><table><thead><tr><th scope="col">各節得分</th>${names.map((x) => `<th scope="col">${x}</th>`).join('')}<th scope="col">總分</th></tr></thead>
       <tbody>${line(g.away, g.aq, g.as)}${line(g.home, g.hq, g.hs)}</tbody></table></div>
       <div><h3>各節結束時的領先分數</h3><div class="leads">${lead.join('')}</div></div>`;
-    const f = forecast(g), win = g.hs > g.as ? g.home : g.away;
-    if (f) body += `<p class="hint">賽前預測：${nameOf(f.pick)} ${f.top}%${f.toss ? '（五五波）' : ''}，${f.pick === win ? '猜對' : '猜錯'}</p>`;
+    const f = forecast(g);
+    if (f) body += `<p class="hint">賽前預測：${nameOf(f.pick)} ${f.top}%${f.toss ? '（五五波）' : ''}，${guessed(g, f) ? '猜對' : '猜錯'}</p>`;
   } else if (g.final) body = '<p class="note">這場比賽沒有提供各節得分。</p>';
   return `<div class="card detail"><div class="score" style="background:${c}">
       <div><small>客隊　${rec(g.away)}</small><strong>${nameOf(g.away)}</strong></div><div class="big">${mid}</div><div class="r"><small>主隊　${rec(g.home)}</small><strong>${nameOf(g.home)}</strong></div>
@@ -398,7 +407,7 @@ function gamesPage() {
     const right = g.postponed ? '延期' : timeOf(g), f = g.final || g.postponed ? null : forecast(g);
     return `<button id="g-${g.id}" class="game" data-game="${g.id}" aria-pressed="${on}" ${on ? `style="border-color:${colorOf(g.home)}"` : ''}>
       <span class="${aw ? 'win' : ''}">${nameOf(g.away)}</span><span class="num ${aw ? 'win' : ''}">${g.final ? g.as : right}</span>
-      <span class="${hw ? 'win' : ''}">${nameOf(g.home)}<i style="background:${colorOf(g.home)}">主場</i></span><span class="num ${hw ? 'win' : ''}">${g.final ? g.hs : f ? `<small>${f.toss ? '五五波' : `${nameOf(f.pick)} ${f.top}%`}</small>` : ''}</span></button>`;
+      <span class="${hw ? 'win' : ''}">${nameOf(g.home)}<i style="background:${colorOf(g.home)}">主場</i></span><span class="num ${hw ? 'win' : ''}">${g.final ? g.hs : f ? `<small>${f.toss ? '五五波' : `${nameOf(f.pick)} ${f.top}%`}</small>` : ''}</span>${mark(g)}</button>`;
   };
   const top = (conf) => `<table><thead><tr><th scope="col">${conf}</th><th scope="col">勝</th><th scope="col">敗</th><th scope="col">勝率</th></tr></thead><tbody>
     ${standings(stats, conf).slice(0, 5).map((t) => `<tr class="${isFav(t.id) ? 'hl' : ''}"><th scope="row"><span class="rank">${t.rank}</span>${teamLink(t.id)}</th><td>${t.w}</td><td>${t.l}</td><td>${pct(t.pct)}</td></tr>`).join('')}</tbody></table>`;
