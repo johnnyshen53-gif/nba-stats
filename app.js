@@ -1,5 +1,5 @@
 // 畫面：讀 data/games.json，依照「目前選了什麼」（state）重畫頁面
-import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore } from './stats.js?v=8';
+import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, settle } from './stats.js?v=9';
 
 const FAV = 'nba-favs';
 const app = document.getElementById('app');
@@ -19,7 +19,7 @@ const teamId = () => { const id = location.hash.match(/^#team\/([A-Z]{3})$/)?.[1
 const signed = (v) => { const s = Math.abs(v).toFixed(1); return s === '0.0' ? s : (v < 0 ? '−' : '+') + s; };
 const wl = (x) => x.n ? `${x.w} 勝 ${x.l} 敗` : '還沒有';
 const teamLink = (id) => `<a class="team" href="#team/${id}">${nameOf(id)}</a>`;
-const page = () => teamId() ? 'team' : ({ '#teams': 'teams', '#compare': 'compare' })[location.hash] || 'games';
+const page = () => teamId() ? 'team' : ({ '#teams': 'teams', '#compare': 'compare', '#sim': 'sim' })[location.hash] || 'games';
 
 function header() {
   const p = page(), f = state.favs;
@@ -28,7 +28,7 @@ function header() {
   const group = (conf) => `<h3>${conf}</h3><div class="checks">${IDS.filter((id) => TEAMS[id][1] === conf).map((id) =>
     `<label><input type="checkbox" id="f-${id}" data-fav="${id}" ${isFav(id) ? 'checked' : ''}>${nameOf(id)}</label>`).join('')}</div>`;
   return `<header><div class="bar"><strong class="brand">NBA 數據站</strong>
-    <nav aria-label="主選單">${link('games', '#games', '賽程')}${link('teams', '#teams', '球隊')}${link('compare', '#compare', '對比')}</nav>
+    <nav aria-label="主選單">${link('games', '#games', '賽程')}${link('teams', '#teams', '球隊')}${link('compare', '#compare', '對比')}${link('sim', '#sim', '模擬')}</nav>
     <button id="favs" class="fav" data-act="open" aria-expanded="${state.open}">${label}</button>
     ${state.open ? `<div class="panel" role="group" aria-label="選擇喜好球隊">${group('東區')}${group('西區')}
       <div class="row"><button id="clear" data-act="clear">全部取消</button><button id="done" class="on" data-act="open">完成</button></div></div>` : ''}
@@ -144,6 +144,79 @@ function sheetRefresh(g, box) {
   for (const el of box.querySelectorAll('[data-pair]')) { const a = now[el.dataset.pair]; el.children[0].textContent = a.toFixed(1); el.children[1].textContent = (10 - a).toFixed(1); }
 }
 
+// ---- 模擬投注：全部是假錢，只存在自己的瀏覽器 ----
+const BETS = 'nba-bets';
+const sim = (() => { try { const s = JSON.parse(localStorage.getItem(BETS)) || {}; return { budget: s.budget || 500, bets: Array.isArray(s.bets) ? s.bets : [] }; } catch { return { budget: 500, bets: [] }; } })();
+const saveSim = () => { try { localStorage.setItem(BETS, JSON.stringify(sim)); } catch {} };
+const odds = {}; // 輸入中的賠率：{ 比賽編號: { 球隊: 賠率 } }
+const gameOf = (id) => games.find((g) => g.id === id);
+const money = (v) => Math.round(Math.abs(v)).toLocaleString('en-US');
+const plus = (v) => (Math.round(v) < 0 ? '−' : Math.round(v) > 0 ? '+' : '') + money(v);
+const spent = (day) => sum(sim.bets.filter((b) => { const g = gameOf(b.game); return g && dayOf(g.time) === day && !g.postponed; }).map((b) => b.stake));
+const chance = (g, id) => { const p = pred.home.get(g.id); return id === g.home ? p : 1 - p; };
+// 有把握：評分表是明顯優勢局，而且買的就是看好的那隊
+const isSure = (g, id) => { const { s } = sheetNow(g); return s.level === 2 && id === (s.home > s.away ? g.home : g.away); };
+
+function verdict(g, id) {
+  const o = odds[g.id]?.[id];
+  if (!o) return '輸入賠率後，這裡會顯示划不划算';
+  const back = chance(g, id) * o;
+  return `預測勝率 ${pct(chance(g, id))}，賠率要高於 <b>${(1 / chance(g, id)).toFixed(2)}</b> 才划算。每投 100 元平均拿回 <b class="${back >= 1 ? 'pos' : 'neg'}">${Math.round(back * 100)} 元</b>，${back >= 1 ? '划算' : '不划算'}`;
+}
+
+function betBox(g) {
+  if (Date.now() >= Date.parse(g.time)) return '<div class="bet"><h3>模擬投注</h3><p class="hint">比賽已經開打，不能再下注，這樣紀錄才公平。</p></div>';
+  const day = dayOf(g.time), left = Math.max(0, sim.budget - spent(day)), mineBets = sim.bets.filter((b) => b.game === g.id);
+  const side = (id) => `<div class="betside"><label for="odd-${id}"><b>${nameOf(id)}</b>賠率${isSure(g, id) ? '<span class="tag">有把握</span>' : ''}</label>
+      <input id="odd-${id}" type="number" inputmode="decimal" min="1.01" max="50" step="0.01" placeholder="例如 1.75" data-odd="${id}" value="${odds[g.id]?.[id] ?? ''}">
+      <p class="hint" id="ev-${id}" aria-live="polite">${verdict(g, id)}</p><button id="buy-${id}" data-buy="${id}">模擬買${nameOf(id)}</button></div>`;
+  return `<div class="bet" data-game-id="${g.id}"><h3>模擬投注（假錢）</h3>
+    <p class="hint">照台灣運彩「不讓分」的賠率輸入。${short(day)} 還可以用 ${money(left)} 元。</p>
+    <div class="betsides">${side(g.away)}${side(g.home)}</div>
+    <label class="stake" for="stake">金額 <input id="stake" type="number" inputmode="numeric" min="100" step="10" value="${Math.min(100, left)}"> 元</label>
+    <p id="bet-msg" class="err" role="alert"></p>
+    ${mineBets.length ? `<p>已模擬買：${mineBets.map((b) => `${nameOf(b.team)} ${money(b.stake)} 元（${b.odds.toFixed(2)}）`).join('、')}。<a href="#sim">看全部紀錄</a></p>` : ''}</div>`;
+}
+
+function buy(g, id) {
+  const msg = (t) => { document.getElementById('bet-msg').textContent = t; };
+  const o = odds[g.id]?.[id], stake = parseFloat(document.getElementById('stake').value), left = sim.budget - spent(dayOf(g.time));
+  if (Date.now() >= Date.parse(g.time)) return msg('比賽已經開打，不能再下注。');
+  if (!o) return msg(`請先輸入${nameOf(id)}的賠率，要大於 1。`);
+  if (!(stake >= 100)) return msg('金額至少 100 元。');
+  if (stake > left) return msg(`超過當天預算，還可以用 ${money(Math.max(0, left))} 元。想省著用是好事，不必每天花完。`);
+  sim.bets.push({ id: Date.now(), game: g.id, team: id, odds: o, stake, p: chance(g, id), sure: isSure(g, id) });
+  saveSim(); render();
+}
+
+function simPage() {
+  const rows = sim.bets.map((b) => ({ ...b, g: gameOf(b.game), back: settle(b, gameOf(b.game)) })).sort((a, b) => (b.g?.time || '').localeCompare(a.g?.time || '') || b.id - a.id);
+  const total = (list) => {
+    const done = list.filter((b) => b.back !== null && !b.g.postponed), put = sum(done.map((b) => b.stake)), net = sum(done.map((b) => b.back)) - put;
+    return { n: done.length, put, net, hit: done.filter((b) => b.back > 0).length, rate: put ? (put + net) / put : 0 };
+  };
+  const all = total(rows), color = (v) => v < 0 ? 'neg' : 'pos';
+  const tile = (name, big, small, cls = '') => `<div class="card tile"><span>${name}</span><strong class="${cls}">${big}</strong><small>${small}</small></div>`;
+  const line = (name, list) => { const t = total(list); return `<tr><th scope="row">${name}</th><td>${t.n}</td><td>${t.n ? pct(t.hit / t.n) : '—'}</td><td>${money(t.put)}</td><td class="${color(t.net)}">${t.n ? plus(t.net) : '—'}</td><td>${t.n ? pct(t.rate) : '—'}</td></tr>`; };
+  const bet = (b) => {
+    if (!b.g) return '';
+    const res = b.g.postponed ? '延期退回' : b.back === null ? '等待結果' : b.back > 0 ? '贏' : '輸', open = b.back === null && Date.now() < Date.parse(b.g.time);
+    return `<tr><th scope="row">${short(dayOf(b.g.time))}</th><td class="tl"><button class="plain" data-goto="${b.g.id}">${nameOf(b.g.away)}對${nameOf(b.g.home)}</button></td><td class="tl"><b>${nameOf(b.team)}</b>${b.sure ? '<span class="tag">有把握</span>' : ''}</td><td>${b.odds.toFixed(2)}</td><td>${money(b.stake)}</td><td>${res}</td><td class="${b.back === null ? '' : color(b.back - b.stake)}">${b.back === null ? (open ? `<button data-unbet="${b.id}">取消</button>` : '—') : plus(b.back - b.stake)}</td></tr>`;
+  };
+  const note = !all.n ? '還沒有結算的紀錄。到賽程頁選一場還沒打的比賽，輸入運彩賠率就能開始。'
+    : all.n < 30 ? `目前只有 ${all.n} 筆，輸贏多半是運氣。至少累積 30 筆再看，100 筆以上才比較可靠。`
+    : all.net < 0 ? '照這個結果，用真錢會虧損。' : '目前是賺的，但運氣成分仍然很大，不代表用真錢也會賺。';
+  return `<div class="head"><div><h1>模擬投注</h1><p>全部是假錢，用來驗證預測在真實賠率下會不會賺</p></div>
+      <label class="stake" for="budget">每天預算 <input id="budget" type="number" inputmode="numeric" min="100" step="100" value="${sim.budget}"> 元</label></div>
+    <div class="tiles">${tile('結算輸贏', all.n ? plus(all.net) + ' 元' : '—', '已結算的比賽', all.n ? color(all.net) : '')}${tile('回收率', all.n ? pct(all.rate) : '—', '100% 才保本')}${tile('猜對', all.n ? pct(all.hit / all.n) : '—', `${all.n} 筆中 ${all.hit} 筆`)}${tile('等待結果', rows.filter((b) => b.back === null && b.g).length + ' 筆', `共 ${money(sum(rows.filter((b) => b.back === null && b.g).map((b) => b.stake)))} 元`)}</div>
+    <p class="note">${note}</p>
+    ${rows.length ? `<section><h2>哪一種投法比較好</h2><div class="card scroll"><table class="wide sm"><thead><tr>${['投法', '筆數', '猜對', '投入', '輸贏', '回收率'].map((x) => `<th scope="col">${x}</th>`).join('')}</tr></thead><tbody>
+      ${line('有把握的比賽', rows.filter((b) => b.sure))}${line('其他比賽', rows.filter((b) => !b.sure))}${line('划算（勝率 × 賠率 ≥ 1）', rows.filter((b) => b.p * b.odds >= 1))}${line('不划算', rows.filter((b) => b.p * b.odds < 1))}</tbody></table></div></section>
+    <section><h2>全部紀錄</h2><div class="card scroll"><table class="wide sm"><thead><tr><th scope="col">日期</th><th scope="col" class="tl">比賽</th><th scope="col" class="tl">買的球隊</th>${['賠率', '金額', '結果', '輸贏'].map((x) => `<th scope="col">${x}</th>`).join('')}</tr></thead><tbody>${rows.map(bet).join('')}</tbody></table></div></section>
+    <div class="row left"><button id="wipe" data-wipe="1">清除全部紀錄</button></div>` : ''}
+    <p class="foot">紀錄只存在這個瀏覽器，換裝置或清除瀏覽資料就會不見。開賽後不能補下或取消，結果在每天更新後自動結算。未滿 18 歲不得購買運動彩券。</p>`;
+}
+
 function scoreboard() {
   const tile = (name, [hit, n]) => `<div class="card tile"><span>${name}</span><strong>${n ? pct(hit / n) : '累積中'}</strong><small>${n ? `${n} 場猜對 ${hit} 場` : ''}</small></div>`;
   const s = pred.score;
@@ -169,7 +242,7 @@ function detail(g) {
   const c = colorOf(g.home);
   const mid = g.final ? `${g.as} : ${g.hs}` : g.postponed ? '延期' : timeOf(g);
   let body = `<p class="note">${g.postponed ? '這場比賽延期，新的時間確定後會自動更新。' : '比賽結束後，比分會在下一次更新時出現。'}</p>`;
-  if (!g.postponed && !g.final) body = forecastBox(g) + sheetBox(g) + body;
+  if (!g.postponed && !g.final) body = forecastBox(g) + sheetBox(g) + betBox(g) + body;
   if (g.final && [...g.aq, ...g.hq].every((x) => x != null)) {
     const n = Math.max(g.aq.length, g.hq.length);
     const names = Array.from({ length: n }, (_, i) => i < 4 ? `第${'一二三四'[i]}節` : n === 5 ? '延長' : `延長${i - 3}`);
@@ -304,7 +377,7 @@ function render() {
   const id = document.activeElement?.id;
   const top = document.querySelector('.panel')?.scrollTop;
   const p = page();
-  const body = !games.length ? '<h1>還沒有比賽資料</h1><p class="note">第一次自動更新完成後，這裡就會出現比賽。</p>' : p === 'team' ? teamPage() : p === 'teams' ? teamsPage() : p === 'compare' ? comparePage() : gamesPage();
+  const body = !games.length ? '<h1>還沒有比賽資料</h1><p class="note">第一次自動更新完成後，這裡就會出現比賽。</p>' : p === 'team' ? teamPage() : p === 'teams' ? teamsPage() : p === 'compare' ? comparePage() : p === 'sim' ? simPage() : gamesPage();
   const when = info.updated ? new Date(info.updated).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', dateStyle: 'medium', timeStyle: 'short', hour12: false }) : '';
   app.innerHTML = `${header()}<main>${body}</main><footer>${when ? `資料更新：${when}　` : ''}數據來源：BALLDONTLIE。本站為個人製作，與 NBA 官方無關。</footer>`;
   if (id) document.getElementById(id)?.focus({ preventScroll: true });
@@ -320,6 +393,9 @@ app.addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b) { if (state.open && !e.target.closest('.panel')) { state.open = false; if (!e.target.closest('a,input,select,label')) render(); } return; }
   const d = b.dataset;
+  if (d.buy) { buy(gameOf(+b.closest('.bet').dataset.gameId), d.buy); return; }
+  if (d.unbet) { sim.bets = sim.bets.filter((x) => x.id !== +d.unbet); saveSim(); }
+  if (d.wipe) { if (!confirm('確定清除全部模擬投注紀錄嗎？清除後無法復原。')) return; sim.bets = []; saveSim(); }
   if (d.addout || d.delout) {
     const box = b.closest('.sheet'), g = games.find((x) => x.id === +box.dataset.gameId), mine = (sheet.games[g.id] ??= {});
     const outs = (mine.outs ??= []);
@@ -344,11 +420,27 @@ app.addEventListener('click', (e) => {
     if (box.getBoundingClientRect().top > document.querySelector('.list').getBoundingClientRect().bottom - 1) box.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   }
 });
-app.addEventListener('input', (e) => { if (e.target.closest('.sheet')) sheetInput(e.target); });
+app.addEventListener('input', (e) => {
+  const t = e.target;
+  if (t.closest('.sheet')) {
+    sheetInput(t);
+    const g = gameOf(+t.closest('.sheet').dataset.gameId);
+    for (const id of [g.away, g.home]) { // 評分改變時，「有把握」標記跟著更新
+      const label = document.querySelector(`label[for="odd-${id}"]`);
+      label?.querySelector('.tag')?.remove();
+      if (label && isSure(g, id)) label.insertAdjacentHTML('beforeend', '<span class="tag">有把握</span>');
+    }
+  } else if (t.dataset.odd) {
+    const g = gameOf(+t.closest('.bet').dataset.gameId), n = parseFloat(t.value);
+    (odds[g.id] ??= {})[t.dataset.odd] = n > 1 && n <= 50 ? n : undefined;
+    document.getElementById(`ev-${t.dataset.odd}`).innerHTML = verdict(g, t.dataset.odd);
+  }
+});
 app.addEventListener('change', (e) => {
   const t = e.target;
-  if (t.closest('.sheet')) return;
-  if (t.dataset.fav) setFavs(t.checked ? [...state.favs, t.dataset.fav] : state.favs.filter((x) => x !== t.dataset.fav));
+  if (t.closest('.sheet, .bet')) return;
+  if (t.id === 'budget') { const n = parseFloat(t.value); if (n >= 100) { sim.budget = n; saveSim(); } }
+  else if (t.dataset.fav) setFavs(t.checked ? [...state.favs, t.dataset.fav] : state.favs.filter((x) => x !== t.dataset.fav));
   else if (t.id === 'date') { if (!t.value) return; Object.assign(state, { day: t.value, game: null }); }
   else if (t.id === 'left' || t.id === 'right') { state.left = document.getElementById('left').value; state.right = document.getElementById('right').value; }
   render();

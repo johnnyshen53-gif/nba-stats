@@ -176,3 +176,11 @@ const REPLACEMENT = -2; // 頂替上場的人假設是替補水準，DPM 約 −
 export const outLoss = (outs, team) => sum(outs.filter((o) => o.team === team && Number.isFinite(o.dpm) && Number.isFinite(o.min)).map((o) => (o.dpm - REPLACEMENT) * o.min / 48));
 // 換成傷兵單項分：讓「少 1 分」對總分的影響，和淨效率項目差 1 分時相同（1/4 × 35% ÷ 20%）
 export const injuryScore = (lossAway, lossHome) => clamp(5 + (lossHome - lossAway) / 4 * WEIGHTS.net / WEIGHTS.injury);
+
+// 模擬投注結算：贏拿回 下注 × 賠率，輸拿回 0，延期退回本金，還沒打完回傳 null
+export function settle(bet, game) {
+  if (!game) return null;
+  if (game.postponed) return bet.stake;
+  if (!game.final) return null;
+  return bet.team === (game.hs > game.as ? game.home : game.away) ? bet.stake * bet.odds : 0;
+}

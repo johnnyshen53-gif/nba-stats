@@ -165,7 +165,26 @@ tbody .team { display: inline-flex; align-items: center; min-height: 43px; }
 .left { justify-content: flex-start; flex-wrap: wrap; margin: 6px 0; }
 .srow details { text-align: left; }
 
+.bet { display: flex; flex-direction: column; gap: 10px; padding-top: 20px; border-top: 1px solid var(--line); }
+.bet h3 { margin: 0; }
+.betsides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.betside { display: flex; flex-direction: column; gap: 6px; }
+.betside b { margin-right: 6px; }
+.betside .hint { flex: 1; }
+.bet input, .stake input { height: 44px; padding: 0 10px; border: 1px solid #8496B2; border-radius: 6px; background: #fff; }
+.betside input { width: 100%; }
+.stake input { width: 110px; text-align: right; }
+.err { color: #B42318; font-weight: 500; }
+.err:empty { display: none; }
+.tag { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 3px; background: #FFE9B0; color: #5C3A00; font-size: 13px; font-weight: 500; }
+.sm { min-width: 640px; }
+.sm th:first-child { width: auto; }
+.sm .tl { text-align: left; }
+.sm button { min-height: 36px; padding: 0 12px; }
+.sm .plain { padding: 0; border: 0; background: none; color: var(--blue); text-decoration: underline; }
+
 @media (max-width: 600px) {
+  .betsides { grid-template-columns: 1fr; }
   .out { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
   .out b { grid-column: 1 / -1; line-height: 1.4; }
   .out label:first-of-type { grid-column: 1 / -1; }
@@ -187,7 +206,9 @@ tbody .team { display: inline-flex; align-items: center; min-height: 43px; }
   .bar, main { padding-left: 16px; padding-right: 16px; }
   footer { padding-left: 16px; padding-right: 16px; }
   .bar { gap: 4px 12px; }
-  .brand { width: 100%; }
+  .brand { flex: 1; }
+  .fav { order: 1; }
+  nav { order: 2; width: 100%; }
   nav a { padding: 0 9px; }
   .fav { padding: 0 12px; }
   .panel { right: 16px; width: calc(100% - 32px); }
