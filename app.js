@@ -1,11 +1,11 @@
 // 畫面：讀 data/games.json，依照「目前選了什麼」（state）重畫頁面
-import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, TOSS_UP } from './stats.js?v=3';
+import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, TOSS_UP, sheetScore, sheetRecord, restScore, FACTORS, WEIGHTS, outLoss, injuryScore } from './stats.js?v=5';
 
 const FAV = 'nba-favs';
 const app = document.getElementById('app');
 const readFavs = () => { try { return [...new Set(JSON.parse(localStorage.getItem(FAV)) || [])].filter((id) => TEAMS[id]); } catch { return []; } };
 const state = { favs: readFavs(), open: false, day: null, game: null, conf: null, left: null, right: null };
-let games = [], stats = {}, info = {}, pred = null;
+let games = [], stats = {}, info = {}, pred = null, sheetRec = null;
 
 const timeOf = (g) => new Date(g.time).toLocaleTimeString('zh-TW', { timeZone: 'Asia/Taipei', hour: '2-digit', minute: '2-digit', hour12: false });
 const short = (day) => `${+day.slice(5, 7)}/${+day.slice(8)}`;
@@ -51,6 +51,93 @@ function forecastBox(g) {
     <p class="hint">${f.toss ? '五五波，兩隊差距很小。' : `看好${nameOf(f.pick)}。`}依過去比分、主客場和是否連兩天出賽計算，不含傷兵與輪休。</p></div>`;
 }
 
+// ---- 賽前評分表：自動項目由網站算，其他由使用者調整，只存在自己的瀏覽器 ----
+const SHEET = 'nba-sheet';
+const sheet = (() => { try { const s = JSON.parse(localStorage.getItem(SHEET)) || {}; return { games: s.games || {}, teams: s.teams || {} }; } catch { return { games: {}, teams: {} }; } })();
+const saveSheet = () => { try { localStorage.setItem(SHEET, JSON.stringify(sheet)); } catch {} };
+const LEVELS = ['五五波膠著局（保守看待）', '小幅優勢局（留意臨場變數）', '明顯優勢局（高信心）'];
+const SLIDERS = [['injury', '傷兵與完整度', '主力都健康就維持 5 比 5，往狀況較好的一隊拉，或用下方換算器'], ['rest', '賽程與體能負荷', '已依休息天數自動填好'], ['court', '主場優勢', '預設客隊 3.5、主隊 6.5']];
+const autoOf = (g) => ({ injury: 5, rest: restScore(pred.rest.get(g.id) || []), court: 3.5 });
+const percent = (w) => (w * 100).toFixed(0) + '%';
+
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const DATABALLR = (path, text) => `<a href="https://databallr.com/${path}" target="_blank" rel="noopener">${text}</a>`;
+const outsOf = (g) => sheet.games[g.id]?.outs || [];
+
+function outsBox(g) {
+  const outs = outsOf(g), L = [g.away, g.home].map((id) => outLoss(outs, id));
+  const field = (o, i, key, label, attrs) => `<label>${label}<input id="o-${i}-${key}" data-out="${i}" data-key="${key}" ${attrs} value="${esc(o[key] ?? '')}"></label>`;
+  return `${outs.map((o, i) => `<div class="out"><b>${nameOf(o.team)}</b>${field(o, i, 'name', '球員（選填）', 'type="text" maxlength="30"')}${field(o, i, 'dpm', 'DPM', 'type="number" min="-15" max="15" step="0.1"')}${field(o, i, 'min', '平均分鐘', 'type="number" min="0" max="48" step="0.1"')}
+      <button data-delout="${i}" aria-label="移除第 ${i + 1} 名">移除</button></div>`).join('')}
+    <div class="row left"><button id="add-away" data-addout="${g.away}">加${nameOf(g.away)}缺陣球員</button><button id="add-home" data-addout="${g.home}">加${nameOf(g.home)}缺陣球員</button></div>
+    <p id="outs-sum" aria-live="polite">${outsSum(g, L)}</p>`;
+}
+const outsSum = (g, L) => outsOf(g).length ? `缺陣影響：${nameOf(g.away)}每場約少 <b>${L[0].toFixed(1)}</b> 分，${nameOf(g.home)}約少 <b>${L[1].toFixed(1)}</b> 分` : '';
+
+// 缺陣名單有變動時，重新算傷兵分數並移動滑桿
+function applyOuts(g) {
+  const mine = (sheet.games[g.id] ??= {}), outs = mine.outs || [];
+  const L = [g.away, g.home].map((id) => outLoss(outs, id));
+  if (outs.length) mine.injury = Math.round(injuryScore(...L) * 10) / 10; else { delete mine.injury; delete mine.outs; }
+  document.getElementById('s-injury').value = 10 - (mine.injury ?? 5);
+  document.getElementById('outs-sum').innerHTML = outsSum(g, L);
+}
+
+function sheetNow(g) {
+  const v = { ...autoOf(g), ...sheet.games[g.id] };
+  return { v, s: sheetScore(stats[g.away], stats[g.home], { ...v, fa: sheet.teams[g.away], fh: sheet.teams[g.home] }) };
+}
+
+function sheetResult(g) {
+  const { s } = sheetNow(g), even = Math.abs(s.home - s.away) < 0.005;
+  return `<div class="sum"><span>${nameOf(g.away)} <b>${s.away.toFixed(2)}</b></span><span><b>${s.home.toFixed(2)}</b> ${nameOf(g.home)}</span></div>
+    <p><b>${even ? '完全平手' : `看好${nameOf(s.home > s.away ? g.home : g.away)}，領先 ${s.gap.toFixed(2)} 分`}</b>　${LEVELS[s.level]}</p>`;
+}
+
+function sheetBox(g) {
+  const { v, s } = sheetNow(g);
+  const two = (a) => `<span class="num">${a.toFixed(1)}</span><span class="num r">${(10 - a).toFixed(1)}</span>`;
+  const auto = (key, name, w, hint) => `<div class="srow"><div class="sname">${name}　<small>${percent(w)}</small></div><div class="spair" data-pair="${key}">${two(s.parts[key])}</div><small class="shint">${hint}</small></div>`;
+  const slide = ([key, name, hint]) => `<div class="srow"><label class="sname" for="s-${key}">${name}　<small>${percent(WEIGHTS[key === 'court' ? 'home' : key])}</small></label>
+    <div class="spair" data-pair="${key}">${two(v[key])}</div><input id="s-${key}" type="range" min="0" max="10" step="${key === 'injury' ? 0.1 : 0.5}" value="${10 - v[key]}" data-slide="${key}" aria-label="${name}，往右偏向${nameOf(g.home)}"><small class="shint">${hint}</small>${key === 'injury' ? `<details ${outsOf(g).length ? 'open' : ''}><summary>用傷兵換算器自動計算</summary><div id="outs">${outsBox(g)}</div>
+      <p class="hint">DPM 和上場分鐘可到 ${DATABALLR('stats', 'Databallr 球員數據')}查。只填最近才缺陣的球員；已經休息很久的，球隊近況早就反映了，再填會重複扣分。</p></details>` : ''}</div>`;
+  const cell = (id, f) => `<input type="number" inputmode="decimal" min="0" max="100" step="0.1" id="q-${id}-${f.key}" data-team="${id}" data-factor="${f.key}" value="${sheet.teams[id]?.[f.key] ?? ''}" aria-label="${nameOf(id)}${f.name}">`;
+  const rate = ([hit, n]) => n ? pct(hit / n) : '累積中';
+  return `<div class="sheet" data-game-id="${g.id}"><h3>賽前評分表</h3><div id="sheet-out" aria-live="polite">${sheetResult(g)}</div>
+    <div class="shead"><span>${nameOf(g.away)}</span><span class="r">${nameOf(g.home)}</span></div>
+    ${auto('net', '淨效率基本盤', WEIGHTS.net, '自動：本季淨勝分 65%，近 10 場 35%')}
+    ${auto('four', '四大要素綜合', WEIGHTS.four, '沒有填數字時以 5 比 5 計算')}
+    <details><summary>填寫四大要素（選填）</summary><div class="fgrid"><span></span><b>${nameOf(g.away)}</b><b>${nameOf(g.home)}</b>${FACTORS.map((f) => `<span>${f.name}${f.low ? '<small>（越低越好）</small>' : ''}</span>${cell(g.away, f)}${cell(g.home, f)}`).join('')}</div>
+      <p class="hint">填百分比數字，例如 56.2。兩隊都填才會計分；每隊填一次，之後的比賽會沿用。數字可到 ${DATABALLR('teams', 'Databallr 球隊數據')}按 Offense 查；它只有 TS%，沒有 eFG%，兩隊都用 TS% 就能比較。</p></details>
+    ${SLIDERS.map(slide).join('')}
+    <div class="row"><button id="sheet-reset" data-reset="${g.id}">恢復傷兵、體能、主場的自動值</button></div>
+    <p class="hint">你調整的分數只存在自己的瀏覽器。只用自動項目回測本季 ${sheetRec.all[1]} 場，猜對 ${rate(sheetRec.all)}；其中明顯優勢局 ${sheetRec.high[1]} 場，猜對 ${rate(sheetRec.high)}。</p></div>`;
+}
+
+// 拉動時只更新數字，不重畫整頁，滑桿才不會中斷
+function sheetInput(t) {
+  const box = t.closest('.sheet'), g = games.find((x) => x.id === +box.dataset.gameId);
+  if (t.dataset.out) {
+    const o = outsOf(g)[t.dataset.out];
+    if (t.dataset.key === 'name') o.name = t.value;
+    else { const n = parseFloat(t.value), ok = n >= +t.min && n <= +t.max; if (ok) o[t.dataset.key] = n; else delete o[t.dataset.key]; t.setAttribute('aria-invalid', t.value !== '' && !ok); }
+    applyOuts(g);
+  } else if (t.dataset.slide) (sheet.games[g.id] ??= {})[t.dataset.slide] = 10 - t.value;
+  else {
+    const team = (sheet.teams[t.dataset.team] ??= {}), n = parseFloat(t.value);
+    if (t.value !== '' && n >= 0 && n <= 100) team[t.dataset.factor] = n; else delete team[t.dataset.factor];
+  }
+  for (const id of Object.keys(sheet.games)) if (games.find((x) => x.id === +id)?.final !== false) delete sheet.games[id]; // 打完的比賽不用留
+  sheetRefresh(g, box);
+}
+
+function sheetRefresh(g, box) {
+  saveSheet();
+  const { v, s } = sheetNow(g), now = { ...s.parts, ...v };
+  document.getElementById('sheet-out').innerHTML = sheetResult(g);
+  for (const el of box.querySelectorAll('[data-pair]')) { const a = now[el.dataset.pair]; el.children[0].textContent = a.toFixed(1); el.children[1].textContent = (10 - a).toFixed(1); }
+}
+
 function scoreboard() {
   const tile = (name, [hit, n]) => `<div class="card tile"><span>${name}</span><strong>${n ? pct(hit / n) : '累積中'}</strong><small>${n ? `${n} 場猜對 ${hit} 場` : ''}</small></div>`;
   const s = pred.score;
@@ -76,7 +163,7 @@ function detail(g) {
   const c = colorOf(g.home);
   const mid = g.final ? `${g.as} : ${g.hs}` : g.postponed ? '延期' : timeOf(g);
   let body = `<p class="note">${g.postponed ? '這場比賽延期，新的時間確定後會自動更新。' : '比賽結束後，比分會在下一次更新時出現。'}</p>`;
-  if (!g.postponed && !g.final) body = forecastBox(g) + body;
+  if (!g.postponed && !g.final) body = forecastBox(g) + sheetBox(g) + body;
   if (g.final && [...g.aq, ...g.hq].every((x) => x != null)) {
     const n = Math.max(g.aq.length, g.hq.length);
     const names = Array.from({ length: n }, (_, i) => i < 4 ? `第${'一二三四'[i]}節` : n === 5 ? '延長' : `延長${i - 3}`);
@@ -210,11 +297,21 @@ app.addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b) { if (state.open && !e.target.closest('.panel')) { state.open = false; if (!e.target.closest('a,input,select,label')) render(); } return; }
   const d = b.dataset;
+  if (d.addout || d.delout) {
+    const box = b.closest('.sheet'), g = games.find((x) => x.id === +box.dataset.gameId), mine = (sheet.games[g.id] ??= {});
+    const outs = (mine.outs ??= []);
+    if (d.addout) outs.push({ team: d.addout }); else outs.splice(+d.delout, 1);
+    document.getElementById('outs').innerHTML = outsBox(g);
+    applyOuts(g); sheetRefresh(g, box);
+    document.getElementById(d.addout ? `o-${outs.length - 1}-name` : 'add-away')?.focus();
+    return;
+  }
   if (d.act === 'open') { state.open = !state.open; if (!state.open) { render(); document.getElementById('favs').focus(); return; } }
   if (d.act === 'clear') setFavs([]);
   if (d.day) Object.assign(state, { day: d.day, game: null });
   if (d.game) state.game = +d.game;
   if (d.star) setFavs(isFav(d.star) ? state.favs.filter((x) => x !== d.star) : [...state.favs, d.star]);
+  if (d.reset) { delete sheet.games[d.reset]; saveSheet(); }
   if (d.goto) { const g = games.find((x) => x.id === +d.goto); Object.assign(state, { day: dayOf(g.time), game: g.id, open: false }); location.hash = '#games'; return; }
   if (d.conf) state.conf = d.conf;
   render();
@@ -224,8 +321,10 @@ app.addEventListener('click', (e) => {
     if (box.getBoundingClientRect().top > document.querySelector('.list').getBoundingClientRect().bottom - 1) box.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   }
 });
+app.addEventListener('input', (e) => { if (e.target.closest('.sheet')) sheetInput(e.target); });
 app.addEventListener('change', (e) => {
   const t = e.target;
+  if (t.closest('.sheet')) return;
   if (t.dataset.fav) setFavs(t.checked ? [...state.favs, t.dataset.fav] : state.favs.filter((x) => x !== t.dataset.fav));
   else if (t.id === 'date') { if (!t.value) return; Object.assign(state, { day: t.value, game: null }); }
   else if (t.id === 'left' || t.id === 'right') { state.left = document.getElementById('left').value; state.right = document.getElementById('right').value; }
@@ -241,6 +340,7 @@ try {
   games = info.games;
   stats = buildStats(games);
   pred = buildPredictions(games);
+  sheetRec = sheetRecord(games, pred.rest);
   const last = games.filter((g) => g.final).at(-1) || games[0];
   info.latest = last ? dayOf(last.time) : dayOf(Date.now());
   state.day = info.latest;

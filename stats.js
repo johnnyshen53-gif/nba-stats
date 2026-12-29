@@ -62,6 +62,8 @@ export function buildStats(games) {
     t.ppg = n ? t.pf / n : 0; t.opp = n ? t.pa / n : 0; t.net = t.ppg - t.opp;
     const last = t.log.slice(-10);
     t.w10 = last.filter(Boolean).length; t.l10 = last.length - t.w10;
+    const ten = t.list.slice(-10);
+    t.net10 = ten.length ? sum(ten.map((x) => x.mine - x.theirs)) / ten.length : 0;
     details(t);
   }
   return s;
@@ -85,7 +87,7 @@ const ELO = { k: 20, home: 40, b2b: 25, warmup: 10 }; // 主場加 40 分，連�
 export const TOSS_UP = 0.6; // 勝率不到 60% 的比賽，實測和丟銅板差不多，標成五五波
 
 export function buildPredictions(games) {
-  const rating = {}, lastDay = {}, played = {}, home = new Map(); // home：比賽編號 → 主隊賽前勝率
+  const rating = {}, lastDay = {}, played = {}, home = new Map(), rest = new Map(); // home：比賽編號 → 主隊賽前勝率
   const score = { all: [0, 0], sure: [0, 0], toss: [0, 0] }; // [猜對, 總場數]
   for (const g of games) { // games 已依時間排序，所以每場只用得到賽前的資料
     if (g.postponed || !TEAMS[g.home] || !TEAMS[g.away]) continue;
@@ -94,6 +96,7 @@ export function buildPredictions(games) {
     const diff = r(g.home) - r(g.away) + ELO.home - tired(g.home) + tired(g.away);
     const p = 1 / (1 + 10 ** (-diff / 400));
     home.set(g.id, p);
+    rest.set(g.id, [day - lastDay[g.away], day - lastDay[g.home]]); // 兩隊距離上一場幾天，1 代表連兩天出賽
     lastDay[g.home] = lastDay[g.away] = day;
     if (!g.final) continue;
     const win = g.hs > g.as;
@@ -106,5 +109,62 @@ export function buildPredictions(games) {
     rating[g.home] = r(g.home) + step; rating[g.away] = r(g.away) - step;
     played[g.home] = (played[g.home] || 0) + 1; played[g.away] = (played[g.away] || 0) + 1;
   }
-  return { home, score };
+  return { home, score, rest };
 }
+
+// 賽前評分表：公式照「NBA 賽前量化評分模板」試算表，回傳客隊分數，主隊一律是 10 減客隊
+const clamp = (v) => Math.max(0, Math.min(10, v));
+export const FACTORS = [ // 四大要素：名稱、權重、每差多少（百分點）讓客隊加 1 分、是否越低越好
+  { key: 'efg', name: '有效命中率 eFG%', weight: 0.1, step: 2 },
+  { key: 'tov', name: '失誤率 TOV%', weight: 0.065, step: 2, low: true },
+  { key: 'orb', name: '進攻籃板率 ORB%', weight: 0.05, step: 4 },
+  { key: 'ftr', name: '罰球率 FTr', weight: 0.035, step: 6 },
+];
+export const WEIGHTS = { net: 0.35, four: 0.25, injury: 0.2, rest: 0.12, home: 0.08 };
+
+// 體能的自動分數：試算表只寫原則，這裡訂成固定規則，可手動調整
+export function restScore([away, home]) {
+  if (away === 1 && home !== 1) return 2.5;
+  if (home === 1 && away !== 1) return 7;
+  const d = Math.min(away || 4, 4) - Math.min(home || 4, 4); // 多休一天加 0.5 分，最多 1 分
+  return 5 + Math.max(-1, Math.min(1, d * 0.5));
+}
+
+// away、home：{ net, net10 }；fa、fh：四大要素（可缺）；injury、rest、court：客隊分數
+export function sheetScore(away, home, { fa = {}, fh = {}, injury = 5, rest = 5, court = 3.5 } = {}) {
+  const mix = (t) => t.net * 0.65 + t.net10 * 0.35;
+  const net = clamp(5 + (mix(away) - mix(home)) / 4);
+  const factor = Object.fromEntries(FACTORS.map((f) => {
+    const a = fa[f.key], h = fh[f.key];
+    return [f.key, a == null || h == null ? 5 : clamp(5 + (f.low ? h - a : a - h) / f.step)];
+  }));
+  const four = sum(FACTORS.map((f) => f.weight * factor[f.key])) / WEIGHTS.four;
+  const parts = { net, four, injury, rest, home: court };
+  const total = sum(Object.entries(WEIGHTS).map(([k, w]) => w * parts[k]));
+  const gap = Math.abs(10 - 2 * total);
+  return { parts, factor, away: total, home: 10 - total, gap, level: gap >= 1.8 ? 2 : gap >= 0.8 ? 1 : 0 };
+}
+
+// 用本季比賽回測評分表的自動項目（傷兵與四大要素以 5 比 5 計），一樣只用賽前資料
+export function sheetRecord(games, rest) {
+  const m = {}, all = [0, 0], high = [0, 0];
+  const mean = (a) => a.length ? sum(a) / a.length : 0;
+  const of = (id) => ({ net: mean(m[id] || []), net10: mean((m[id] || []).slice(-10)) });
+  for (const g of games) {
+    if (!g.final || !TEAMS[g.home] || !TEAMS[g.away]) continue;
+    if (Math.min(m[g.home]?.length || 0, m[g.away]?.length || 0) >= 10) {
+      const s = sheetScore(of(g.away), of(g.home), { rest: restScore(rest.get(g.id)) });
+      const hit = s.home > s.away === g.hs > g.as ? 1 : 0;
+      all[0] += hit; all[1]++;
+      if (s.level === 2) { high[0] += hit; high[1]++; }
+    }
+    if (g.counts) { (m[g.home] ??= []).push(g.hs - g.as); (m[g.away] ??= []).push(g.as - g.hs); }
+  }
+  return { all, high };
+}
+
+// 傷兵換算器：每名缺陣球員讓球隊少幾分 =（DPM − 替補水準）× 上場分鐘 ÷ 48
+const REPLACEMENT = -2; // 頂替上場的人假設是替補水準，DPM 約 −2
+export const outLoss = (outs, team) => sum(outs.filter((o) => o.team === team && Number.isFinite(o.dpm) && Number.isFinite(o.min)).map((o) => (o.dpm - REPLACEMENT) * o.min / 48));
+// 換成傷兵單項分：讓「少 1 分」對總分的影響，和淨效率項目差 1 分時相同（1/4 × 35% ÷ 20%）
+export const injuryScore = (lossAway, lossHome) => clamp(5 + (lossHome - lossAway) / 4 * WEIGHTS.net / WEIGHTS.injury);
