@@ -125,7 +125,7 @@ export const WEIGHTS = { net: 0.35, four: 0.25, injury: 0.2, rest: 0.12, home: 0
 // 體能的自動分數：試算表只寫原則，這裡訂成固定規則，可手動調整
 export function restScore([away, home]) {
   if (away === 1 && home !== 1) return 2.5;
-  if (home === 1 && away !== 1) return 7;
+  if (home === 1 && away !== 1) return 5.5; // 本季主隊背靠背看不出明顯劣勢，只小扣
   const d = Math.min(away || 4, 4) - Math.min(home || 4, 4); // 多休一天加 0.5 分，最多 1 分
   return 5 + Math.max(-1, Math.min(1, d * 0.5));
 }

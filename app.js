@@ -1,5 +1,5 @@
 // 畫面：讀 data/games.json，依照「目前選了什麼」（state）重畫頁面
-import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore } from './stats.js?v=6';
+import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore } from './stats.js?v=7';
 
 const FAV = 'nba-favs';
 const app = document.getElementById('app');
@@ -56,7 +56,7 @@ const SHEET = 'nba-sheet';
 const sheet = (() => { try { const s = JSON.parse(localStorage.getItem(SHEET)) || {}; return { games: s.games || {}, teams: s.teams || {} }; } catch { return { games: {}, teams: {} }; } })();
 const saveSheet = () => { try { localStorage.setItem(SHEET, JSON.stringify(sheet)); } catch {} };
 const LEVELS = ['五五波膠著局（保守看待）', '小幅優勢局（留意臨場變數）', '明顯優勢局（高信心）'];
-const SLIDERS = [['injury', '傷兵與完整度', '主力都健康就維持 5 比 5，往狀況較好的一隊拉，或用下方換算器'], ['rest', '賽程與體能負荷', '已依休息天數自動填好'], ['court', '主客場戰績', '']];
+const SLIDERS = [['injury', '傷兵與完整度', '主力都健康就維持 5 比 5，往狀況較好的一隊拉，或用下方換算器'], ['rest', '賽程與體能負荷', ''], ['court', '主客場戰績', '']];
 const autoOf = (g) => ({ injury: 5, rest: restScore(pred.rest.get(g.id) || []), court: courtScore(stats[g.away].awayRec, stats[g.home].homeRec) });
 const percent = (w) => (w * 100).toFixed(0) + '%';
 
@@ -94,11 +94,17 @@ function sheetResult(g) {
     <p><b>${even ? '完全平手' : `看好${nameOf(s.home > s.away ? g.home : g.away)}，領先 ${s.gap.toFixed(2)} 分`}</b>　${LEVELS[s.level]}</p>`;
 }
 
+function restText(g) {
+  const say = (id, d) => `${nameOf(id)}${d === 1 ? '背靠背（前一天才打）' : d > 1 ? `休 ${d - 1} 天` : '本季第一場'}`;
+  const [a, h] = pred.rest.get(g.id) || [];
+  return `自動：${say(g.away, a)}，${say(g.home, h)}`;
+}
+
 function sheetBox(g) {
   const { v, s } = sheetNow(g);
   const two = (a) => `<span class="num">${a.toFixed(1)}</span><span class="num r">${(10 - a).toFixed(1)}</span>`;
   const auto = (key, name, w, hint) => `<div class="srow"><div class="sname">${name}　<small>${percent(w)}</small></div><div class="spair" data-pair="${key}">${two(s.parts[key])}</div><small class="shint">${hint}</small></div>`;
-  const slide = ([key, name, fixed]) => { const hint = key === 'court' ? `自動：${nameOf(g.away)}客場 ${wl(stats[g.away].awayRec)}，${nameOf(g.home)}主場 ${wl(stats[g.home].homeRec)}` : fixed; return `<div class="srow"><label class="sname" for="s-${key}">${name}　<small>${percent(WEIGHTS[key === 'court' ? 'home' : key])}</small></label>
+  const slide = ([key, name, fixed]) => { const hint = key === 'rest' ? restText(g) : key === 'court' ? `自動：${nameOf(g.away)}客場 ${wl(stats[g.away].awayRec)}，${nameOf(g.home)}主場 ${wl(stats[g.home].homeRec)}` : fixed; return `<div class="srow"><label class="sname" for="s-${key}">${name}　<small>${percent(WEIGHTS[key === 'court' ? 'home' : key])}</small></label>
     <div class="spair" data-pair="${key}">${two(v[key])}</div><input id="s-${key}" type="range" min="0" max="10" step="${key === 'rest' ? 0.5 : 0.1}" value="${10 - v[key]}" data-slide="${key}" aria-label="${name}，往右偏向${nameOf(g.home)}"><small class="shint">${hint}</small>${key === 'injury' ? `<details ${outsOf(g).length ? 'open' : ''}><summary>用傷兵換算器自動計算</summary><div id="outs">${outsBox(g)}</div>
       <p class="hint">DPM 和上場分鐘可到 ${DATABALLR('stats', 'Databallr 球員數據')}查。只填最近才缺陣的球員；已經休息很久的，球隊近況早就反映了，再填會重複扣分。</p></details>` : ''}</div>`; };
   const cell = (id, f) => `<input type="number" inputmode="decimal" min="0" max="100" step="0.1" id="q-${id}-${f.key}" data-team="${id}" data-factor="${f.key}" value="${sheet.teams[id]?.[f.key] ?? ''}" aria-label="${nameOf(id)}${f.name}">`;
