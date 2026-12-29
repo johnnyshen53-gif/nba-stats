@@ -130,6 +130,11 @@ export function restScore([away, home]) {
   return 5 + Math.max(-1, Math.min(1, d * 0.5));
 }
 
+// 主客場的自動分數：客隊的客場戰績對主隊的主場戰績，勝率每差 10% 差 1 分
+// 場次少時戰績不可靠，所以兩邊各先加 5 勝 5 敗再算勝率
+const steady = (rec) => (rec.w + 5) / (rec.n + 10);
+export const courtScore = (awayRec, homeRec) => Math.round(clamp(5 + 5 * (steady(awayRec) - steady(homeRec))) * 10) / 10;
+
 // away、home：{ net, net10 }；fa、fh：四大要素（可缺）；injury、rest、court：客隊分數
 export function sheetScore(away, home, { fa = {}, fh = {}, injury = 5, rest = 5, court = 3.5 } = {}) {
   const mix = (t) => t.net * 0.65 + t.net10 * 0.35;
@@ -147,18 +152,19 @@ export function sheetScore(away, home, { fa = {}, fh = {}, injury = 5, rest = 5,
 
 // 用本季比賽回測評分表的自動項目（傷兵與四大要素以 5 比 5 計），一樣只用賽前資料
 export function sheetRecord(games, rest) {
-  const m = {}, all = [0, 0], high = [0, 0];
+  const m = {}, road = {}, court = {}, all = [0, 0], high = [0, 0];
+  const add = (o, id, win) => { o[id] ??= { w: 0, n: 0 }; o[id].n++; if (win) o[id].w++; };
   const mean = (a) => a.length ? sum(a) / a.length : 0;
   const of = (id) => ({ net: mean(m[id] || []), net10: mean((m[id] || []).slice(-10)) });
   for (const g of games) {
     if (!g.final || !TEAMS[g.home] || !TEAMS[g.away]) continue;
     if (Math.min(m[g.home]?.length || 0, m[g.away]?.length || 0) >= 10) {
-      const s = sheetScore(of(g.away), of(g.home), { rest: restScore(rest.get(g.id)) });
+      const s = sheetScore(of(g.away), of(g.home), { rest: restScore(rest.get(g.id)), court: courtScore(road[g.away] || { w: 0, n: 0 }, court[g.home] || { w: 0, n: 0 }) });
       const hit = s.home > s.away === g.hs > g.as ? 1 : 0;
       all[0] += hit; all[1]++;
       if (s.level === 2) { high[0] += hit; high[1]++; }
     }
-    if (g.counts) { (m[g.home] ??= []).push(g.hs - g.as); (m[g.away] ??= []).push(g.as - g.hs); }
+    if (g.counts) { (m[g.home] ??= []).push(g.hs - g.as); (m[g.away] ??= []).push(g.as - g.hs); add(court, g.home, g.hs > g.as); add(road, g.away, g.as > g.hs); }
   }
   return { all, high };
 }
