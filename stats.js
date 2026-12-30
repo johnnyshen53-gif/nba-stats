@@ -176,8 +176,14 @@ export function sheetRecord(games, rest) {
 const REPLACEMENT = -2; // 頂替上場的人假設是替補水準，DPM 約 −2
 export const outLoss = (outs, team) => sum(outs.filter((o) => o.team === team && Number.isFinite(o.dpm) && Number.isFinite(o.min)).map((o) => (o.dpm - REPLACEMENT) * o.min / 48));
 // 缺陣一陣子後，球隊成績已經反映一部分影響：比例照淨效率的算法（本季 65%、近 10 場 35%）
-// missed：這名球員已缺席的場數（連續到現在）、played：球隊本季已打場數
-export const reflected = (missed, played) => played ? 0.65 * Math.min(1, missed / played) + 0.35 * Math.min(1, missed / Math.min(10, played)) : 0;
+// missed：這名球員已缺席的場數（連續到現在）、played：球隊本季已打場數、gp：他本季出賽場數（可不填）
+// 有填 gp 時，本季部分改用「球隊場數 − 出賽場數」，季中斷斷續續缺席的也算得到
+export function reflected(missed, played, gp) {
+  if (!played) return 0;
+  if (gp === 0) return 1; // 本季沒上過場，球隊成績本來就沒有他
+  const season = Number.isFinite(gp) ? Math.max(missed, played - gp) : missed;
+  return 0.65 * Math.min(1, season / played) + 0.35 * Math.min(1, missed / Math.min(10, played));
+}
 // 換成傷兵單項分：讓「少 1 分」對總分的影響，和淨效率項目差 1 分時相同（1/4 × 35% ÷ 20%）
 export const injuryScore = (lossAway, lossHome) => clamp(5 + (lossHome - lossAway) / 4 * WEIGHTS.net / WEIGHTS.injury);
 
