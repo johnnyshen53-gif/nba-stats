@@ -1,5 +1,5 @@
 // 畫面：讀 data/games.json，依照「目前選了什麼」（state）重畫頁面
-import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, projectSeason, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, reflected, settle, legsOf, slipNeed, sameName, feedKey, findFeed, syncHurt, TRADED, fillHurt, playerFinder, estimateDpm } from './stats.js?v=29';
+import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, projectSeason, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, reflected, settle, legsOf, slipNeed, sameName, feedKey, findFeed, syncHurt, TRADED, fillHurt, playerFinder, estimateDpm } from './stats.js?v=30';
 
 const FAV = 'nba-favs';
 const app = document.getElementById('app');
@@ -603,7 +603,7 @@ function detail(g) {
   const c = colorOf(g.home);
   const mid = g.final ? `${g.as} : ${g.hs}` : g.postponed ? '延期' : timeOf(g);
   let body = `<p class="note">${g.postponed ? '這場比賽延期，新的時間確定後會自動更新。' : '比賽結束後，比分會在下一次更新時出現。'}</p>`;
-  if (!g.postponed && !g.final) body = forecastBox(g) + hurtBox(g) + sheetBox(g) + betBox(g) + slipBox() + body;
+  if (!g.postponed && !g.final) body = forecastBox(g) + marketBox(g) + hurtBox(g) + sheetBox(g) + betBox(g) + slipBox() + body;
   if (g.final && [...g.aq, ...g.hq].every((x) => x != null)) {
     const n = Math.max(g.aq.length, g.hq.length);
     const names = Array.from({ length: n }, (_, i) => i < 4 ? `第${'一二三四'[i]}節` : n === 5 ? '延長' : `延長${i - 3}`);
@@ -622,6 +622,26 @@ function detail(g) {
   return `<div class="detail"><div class="card"><div class="score" style="background:${c}">
       <div><small>客隊　${rec(g.away)}</small><strong>${nameOf(g.away)}</strong></div><div class="big">${mid}</div><div class="r"><small>主隊　${rec(g.home)}</small><strong>${nameOf(g.home)}</strong></div>
     </div><div class="body">${body}</div></div>${boxCard(g)}</div>`;
+}
+
+// 國際賠率（The Odds API，歐洲各家平均）。沒有資料，或未開打卻超過一天沒更新，就不顯示
+function market(g) {
+  const m = info.odds?.list?.[g.id], at = Date.parse(info.odds?.updated);
+  if (!m || g.final || g.postponed || (Date.now() < Date.parse(g.time) && Date.now() - at > 864e5)) return null;
+  const h = Math.round(m.p * 100);
+  return { ...m, h100: h, a100: 100 - h, at };
+}
+const marketLine = (g) => { const m = market(g); return m ? `<span class="mark">國際賠率 ${nameOf(g.away)} <b class="num">${m.a.toFixed(2)}</b>${nameOf(g.home)} <b class="num">${m.h.toFixed(2)}</b></span>` : ''; };
+function marketBox(g) {
+  const m = market(g), f = forecast(g);
+  if (!m) return '';
+  const fav = m.p >= 0.5 ? g.home : g.away, top = Math.max(m.h100, m.a100);
+  const ours = f && (fav === g.home ? f.h : f.a), gap = f && ours - top;
+  const compare = !f ? '' : Math.abs(gap) < 5 ? `和本站預測差不多（本站 ${ours}%）。` : `本站預測${nameOf(fav)} ${ours}%，比市場${gap > 0 ? '高' : '低'} ${Math.abs(gap)} 個百分點，可能是傷兵等本站沒算進去的因素，也可能是本站估錯。`;
+  const side = (id, o, w) => `<span><b>${nameOf(id)}</b> ${o.toFixed(2)}<small>換算勝率 ${w}%</small></span>`;
+  return `<div class="market"><h3>國際平均賠率</h3><div class="odds">${side(g.away, m.a, m.a100)}${side(g.home, m.h, m.h100)}</div>
+    <p>${top <= 52 ? '市場認為兩隊勢均力敵。' : `市場看好${nameOf(fav)}（${top}%）。`}${compare}</p>
+    <p class="hint">${m.n} 家國際莊家的平均，${short(dayOf(m.at))} ${clock(m.at)} 更新${Date.now() >= Date.parse(g.time) ? '（開賽前最後一次）' : ''}。勝率已扣掉莊家抽水。只供對照，下面的模擬投注仍要填台灣運彩的賠率。</p></div>`;
 }
 
 // ---- 單場球員數據：每天一個小檔，看到那天的比賽才下載 ----
@@ -672,7 +692,7 @@ function gamesPage() {
     const right = g.postponed ? '延期' : timeOf(g), f = g.final || g.postponed ? null : forecast(g);
     return `<button id="g-${g.id}" class="game" data-game="${g.id}" aria-pressed="${on}" ${on ? `style="border-color:${colorOf(g.home)}"` : ''}>
       <span class="${aw ? 'win' : ''}">${nameOf(g.away)}</span><span class="num ${aw ? 'win' : ''}">${g.final ? g.as : right}</span>
-      <span class="${hw ? 'win' : ''}">${nameOf(g.home)}<i style="background:${colorOf(g.home)}">主場</i></span><span class="num ${hw ? 'win' : ''}">${g.final ? g.hs : f ? `<small>${f.toss ? '五五波' : `${nameOf(f.pick)} ${f.top}%`}</small>` : ''}</span>${mark(g)}</button>`;
+      <span class="${hw ? 'win' : ''}">${nameOf(g.home)}<i style="background:${colorOf(g.home)}">主場</i></span><span class="num ${hw ? 'win' : ''}">${g.final ? g.hs : f ? `<small>${f.toss ? '五五波' : `${nameOf(f.pick)} ${f.top}%`}</small>` : ''}</span>${mark(g) || marketLine(g)}</button>`;
   };
   return `<div class="head"><div><h1>${+day.slice(5, 7)} 月 ${+day.slice(8)} 日（${week(day)}）比賽</h1>
       <p>每天早上 7 點到下午 4 點，約每半小時更新一次。時間皆為台灣時間</p>
@@ -872,7 +892,7 @@ function render() {
   const p = page();
   const body = !games.length ? '<h1>還沒有比賽資料</h1><p class="note">第一次自動更新完成後，這裡就會出現比賽。</p>' : p === 'team' ? teamPage() : p === 'teams' ? teamsPage() : p === 'compare' ? comparePage() : p === 'sim' ? simPage() : p === 'injury' ? injuryPage() : p === 'players' ? playersPage() : gamesPage();
   const when = info.updated ? new Date(info.updated).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', dateStyle: 'medium', timeStyle: 'short', hour12: false }) : '';
-  app.innerHTML = `${header()}<main>${body}</main><footer>${when ? `資料更新：${when}　` : ''}數據來源：BALLDONTLIE。本站為個人製作，與 NBA 官方無關。</footer>`;
+  app.innerHTML = `${header()}<main>${body}</main><footer>${when ? `資料更新：${when}　` : ''}數據來源：BALLDONTLIE${info.odds ? '、The Odds API（國際賠率）' : ''}。本站為個人製作，與 NBA 官方無關。</footer>`;
   if (id) document.getElementById(id)?.focus({ preventScroll: true });
   if (top) document.querySelector('.panel')?.scrollTo(0, top);
 }

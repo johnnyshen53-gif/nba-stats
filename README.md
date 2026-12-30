@@ -8,9 +8,10 @@
 | `app.js` | 畫面、按鈕、傷兵名單與模擬投注（假錢，存在瀏覽器，可自動備份成檔案） |
 | `stats.js` | 球隊名稱、代表色、排名、進階戰績與勝率預測（Elo）、賽前評分表計算 |
 | `scripts/update.mjs` | 向 BALLDONTLIE 拿比賽、球員每場數據和傷兵名單（球員和傷兵需要付費方案，停訂時網站仍會更新比分），存成 `data/games.json`；每場的球員數據依台灣日期存成 `data/box/日期.json` |
+| `scripts/odds.mjs` | 向 The Odds API 拿國際賠率，約一小時一次，只存平均賠率和換算勝率；沒有金鑰就略過 |
 | `.github/workflows/update.yml` | 每天自動執行的排程 |
 
-金鑰只放在 GitHub 的 Secrets（名稱 `BALLDONTLIE_API_KEY`），不要寫進任何檔案。
+金鑰只放在 GitHub 的 Secrets（名稱 `BALLDONTLIE_API_KEY`，國際賠率是 `ODDS_API_KEY`），不要寫進任何檔案。
 
 在自己電腦預覽：在這個資料夾執行 `python3 -m http.server 8000`，再打開 http://localhost:8000
 

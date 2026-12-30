@@ -1,6 +1,7 @@
 // 向 BALLDONTLIE 拿本季所有比賽，整理後存成 data/games.json
 // 執行方式：BALLDONTLIE_API_KEY=你的金鑰 node scripts/update.mjs
 import { readFile, writeFile, mkdir, rename, readdir } from 'node:fs/promises';
+import { updateOdds } from './odds.mjs';
 
 const KEY = process.env.BALLDONTLIE_API_KEY;
 const BASE = process.env.API_BASE || 'https://api.balldontlie.io/v1';
@@ -231,8 +232,10 @@ async function fetchStats() {
 const players = rawInjuries ? await fetchStats() : old?.players; // 停訂或暫時失敗時沿用舊的
 if (!rawInjuries && old?.season === season) for (const o of old.games) { const g = games.get(o.id); if (o.ab && g) Object.assign(g, { ab: o.ab, hb: o.hb }); }
 
+const odds = await updateOdds(old?.odds, list, { key: process.env.ODDS_API_KEY, base: process.env.ODDS_API_BASE });
+
 await mkdir(new URL('../data/', import.meta.url), { recursive: true });
 const tmp = new URL('../data/games.tmp', import.meta.url);
-await writeFile(tmp, JSON.stringify({ updated: now.toISOString(), season, injuries, players, games: list }).replaceAll('{"id"', '\n{"id"') + '\n');
+await writeFile(tmp, JSON.stringify({ updated: now.toISOString(), season, injuries, odds, players, games: list }).replaceAll('{"id"', '\n{"id"') + '\n');
 await rename(tmp, OUT);
 console.log(`完成：${season} 球季共 ${list.length} 場，已打完 ${list.filter((g) => g.final).length} 場`);

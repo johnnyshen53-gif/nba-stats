@@ -135,6 +135,9 @@ tbody .team { display: inline-flex; align-items: center; min-height: 43px; }
 .oddsbar { display: flex; gap: 4px; height: 18px; margin: 6px 0 10px; }
 .oddsbar i { min-width: 4px; }
 .hint { color: var(--mute); font-size: 15px; }
+.market .odds { margin-bottom: 8px; }
+.market small { display: block; color: var(--mute); font-size: 15px; }
+.market .odds span:last-child { text-align: right; }
 .gap { margin-top: 10px; }
 .game small { font-family: 'Fira Sans', 'Noto Sans TC', 'PingFang TC', sans-serif; color: var(--mute); }
 .line.next { grid-template-columns: 92px minmax(0, 1fr) 84px 56px; }
