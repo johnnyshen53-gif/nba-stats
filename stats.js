@@ -252,11 +252,17 @@ export function syncHurt(hurt, feed, today) {
 }
 
 // 用球員數據自動填傷兵名單的平均分鐘、本季出賽場數、開始缺陣日。DPM 沒有來源，保留自己填的
+const byName = (players) => { const m = new Map(); for (const p of players) { const k = plain(p.name); m.set(k, [...(m.get(k) || []), p]); } return m; };
+export function playerFinder(players) { // 用名字找球員，同名時以同隊優先
+  const m = byName(players);
+  return (x) => { const a = m.get(plain(x.name)) || []; return a.find((p) => p.team === x.team) || a[0]; };
+}
 export function fillHurt(hurt, players, games) {
   let changed = false;
+  const find = playerFinder(players);
   const list = hurt.map((x) => {
     if (TRADED.test(x.reason || '')) return x;
-    const p = players.find((q) => q.team === x.team && sameName(q.name, x.name)) || players.find((q) => sameName(q.name, x.name));
+    const p = find(x);
     if (!p) return x;
     const y = { ...x, min: Math.round(p.min / p.gp * 10) / 10, gp: p.team === x.team ? p.tg : 0 };
     if (x.status !== 'gtd' && !x.gone && p.team === x.team) {
@@ -267,4 +273,33 @@ export function fillHurt(hurt, players, games) {
     changed = true; return y;
   });
   return { list, changed };
+}
+
+// 估計 DPM：先用公開的 BPM 2.0 係數（每 100 回合的基本數據 → 影響力，再讓全隊加總等於球隊淨勝分），
+// 再用 50 名球員的真 DPM 校正（2026-12-30；留一驗證平均誤差約 1.0）。防守很難從基本數據看出來，所以只是估計
+const BPM = { pts: [0.86, 0.86], fga: [-0.56, -0.78], fta: [-0.246, -0.343], m3: [0.389, 0.389], ast: [0.58, 1.034], tov: [-0.964, -0.964], orb: [0.613, 0.181], drb: [0.116, 0.181], stl: [1.369, 1.008], blk: [1.327, 0.703] }; // [後衛, 中鋒]
+const FIT = { base: -1.31, bpm: 0.693, min: 0.0958, center: 0.826, shrink: 800 };
+export function estimateDpm(players, games) {
+  const t = {}, out = new Map();
+  for (const g of games) {
+    if (!g.ab || !g.hb || !g.counts) continue;
+    for (const [id, b, margin] of [[g.away, g.ab, g.as - g.hs], [g.home, g.hb, g.hs - g.as]]) {
+      const o = (t[id] ??= { n: 0, poss: 0, margin: 0, raw: 0, share: 0 });
+      o.n++; o.margin += margin; o.poss += b[1] + 0.44 * b[3] - b[4] + b[6];
+    }
+  }
+  const spot = (pos) => { const a = [...pos].filter((c) => 'GFC'.includes(c)).map((c) => ({ G: 1.6, F: 3.5, C: 4.8 })[c]); return a.length ? sum(a) / a.length : 3; };
+  const rows = players.filter((p) => t[p.team] && p.min > 0).map((p) => {
+    const o = t[p.team], poss = p.min * o.poss / (o.n * 48), k = (spot(p.pos || '') - 1) / 4, share = p.min / (o.n * 48);
+    const raw = sum(Object.entries(BPM).map(([key, [a, b]]) => (a + (b - a) * k) * (key === 'drb' ? p.reb - p.orb : p[key]) / poss * 100));
+    o.raw += raw * share; o.share += share;
+    return { p, raw };
+  });
+  for (const { p, raw } of rows) {
+    const o = t[p.team], bpm = raw + (o.margin / o.poss * 100 - o.raw) / o.share;
+    const steady = (bpm * p.min - 2 * FIT.shrink) / (p.min + FIT.shrink); // 上場時間越少，越靠近替補水準
+    const v = FIT.base + FIT.bpm * steady + FIT.min * p.min / p.gp + ((p.pos || '').includes('C') ? FIT.center : 0);
+    out.set(p.id, Math.round(Math.max(REPLACEMENT, v) * 10) / 10); // 最低當作替補水準，缺陣不會變成加分
+  }
+  return out;
 }
