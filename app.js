@@ -1,10 +1,10 @@
 // 畫面：讀 data/games.json，依照「目前選了什麼」（state）重畫頁面
-import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, reflected, settle, legsOf, slipNeed, sameName, feedKey, findFeed, syncHurt, TRADED, fillHurt, playerFinder, estimateDpm } from './stats.js?v=22';
+import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, reflected, settle, legsOf, slipNeed, sameName, feedKey, findFeed, syncHurt, TRADED, fillHurt, playerFinder, estimateDpm } from './stats.js?v=23';
 
 const FAV = 'nba-favs';
 const app = document.getElementById('app');
 const readFavs = () => { try { return [...new Set(JSON.parse(localStorage.getItem(FAV)) || [])].filter((id) => TEAMS[id]); } catch { return []; } };
-const state = { pl: { q: '', team: 'all', sort: 'pts', all: false, more: 50 }, favs: readFavs(), open: false, day: null, game: null, conf: null, left: null, right: null };
+const state = { pl: { q: '', team: 'all', sort: 'pts', all: false, more: 50, span: 0, order: 'value' }, favs: readFavs(), open: false, day: null, game: null, conf: null, left: null, right: null };
 let games = [], stats = {}, info = {}, pred = null, sheetRec = null;
 
 const timeOf = (g) => new Date(g.time).toLocaleTimeString('zh-TW', { timeZone: 'Asia/Taipei', hour: '2-digit', minute: '2-digit', hour12: false });
@@ -680,7 +680,35 @@ function hurtTag(p) {
 }
 const playerRow = (p, cols, rank, showTeam) => `<tr class="${showTeam && isFav(p.team) ? 'hl' : ''}"><th scope="row">${rank ? `<span class="rank">${rank}</span>` : ''}<b>${esc(p.name)}</b>${hurtTag(p)}</th>${showTeam ? `<td>${TEAMS[p.team] ? teamLink(p.team) : esc(p.team)}</td>` : ''}${cols.map((k, i) => `<td>${showTeam && !i ? `<b>${COLS[k][2](COLS[k][1](p))}</b>` : COLS[k][2](COLS[k][1](p))}</td>`).join('')}</tr>`;
 
+// 近況：把最近幾場的明細加總成和整季一樣的格式，就能用同一套算法
+const RECENT = ['fgm', 'fga', 'm3', 'a3', 'ftm', 'fta', 'orb', 'reb', 'ast', 'stl', 'blk', 'tov', 'pts'];
+function lately(p, n) {
+  const rows = (p.r || []).slice(-n);
+  return rows.length < n ? null : { ...p, gp: n, min: sum(rows.map((x) => x[1])), ...Object.fromEntries(RECENT.map((k, i) => [k, sum(rows.map((x) => x[i + 2]))])) };
+}
+const active = (p) => { const day = games.findLast((g) => g.final)?.time; return !!day && Date.parse(day) - Date.parse(p.last) < 14 * 864e5; }; // 兩週內有上場
+function gapText(key, now, all) { // 和整季的差距；命中率用百分點
+  const v = Math.round((now - all) * (COLS[key][2] === hundred ? 1000 : 10)) / 10;
+  return `<span class="${v > 0 ? 'pos' : v < 0 ? 'neg' : ''}">${v > 0 ? '+' : v < 0 ? '−' : '±'}${Math.abs(v).toFixed(1)}</span>`;
+}
+
+function recentTable() {
+  const f = state.pl, n = f.span, q = f.q.trim().toLowerCase(), key = f.sort === 'gp' ? 'pts' : f.sort, [name, val, show, enough] = COLS[key];
+  const half = (p) => p.gp >= (stats[p.team]?.n || 0) / 2;
+  const rows = players().filter((p) => (f.team === 'all' || p.team === f.team) && (f.all || f.team !== 'all' || q || (half(p) && active(p))))
+    .map((p) => ({ p, now: lately(p, n) })).filter((x) => x.now && (f.all || f.team !== 'all' || q || !enough || (enough(x.now) && enough(x.p))))
+    .map((x) => ({ ...x, v: val(x.now), gap: val(x.now) - val(x.p) }));
+  rows.sort((a, b) => (f.order === 'up' ? b.gap - a.gap : f.order === 'down' ? a.gap - b.gap : b.v - a.v) || b.now.min - a.now.min);
+  const found = rows.map((x, i) => ({ ...x, rank: i + 1 })).filter((x) => !q || x.p.name.toLowerCase().includes(q)), cols = Object.keys(COLS).filter((k) => k !== key && k !== 'gp');
+  if (!found.length) return `<p class="note">${players().some((p) => p.r) ? `找不到符合的球員。請用英文名字搜尋，而且本季至少要出賽 ${n} 場。` : '下一次自動更新完成後，這裡就會出現近況。'}</p>`;
+  return `<p class="foot gap0" aria-live="polite">最近 ${n} 場，依${name}${{ value: '', up: '增加最多', down: '減少最多' }[f.order]}排序，共 ${found.length} 人</p>
+    <div class="card scroll"><table class="wide pl"><thead><tr><th scope="col">球員</th><th scope="col">球隊</th><th scope="col">${name}</th><th scope="col">和本季差</th><th scope="col">本季</th>${cols.map((k) => `<th scope="col"><button class="plain" data-plsort="${k}">${COLS[k][0]}</button></th>`).join('')}</tr></thead><tbody>
+    ${found.slice(0, f.more).map(({ p, now, v, rank }) => `<tr class="${isFav(p.team) ? 'hl' : ''}"><th scope="row">${q ? '' : `<span class="rank">${rank}</span>`}<b>${esc(p.name)}</b>${hurtTag(p)}</th><td>${TEAMS[p.team] ? teamLink(p.team) : esc(p.team)}</td><td><b>${show(v)}</b></td><td>${gapText(key, v, val(p))}</td><td>${show(val(p))}</td>${cols.map((k) => `<td>${COLS[k][2](COLS[k][1](now))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    ${found.length > f.more ? `<div class="row left"><button data-plmore="1">再顯示 50 人</button></div>` : ''}`;
+}
+
 function playersTable() {
+  if (state.pl.span) return recentTable();
   const f = state.pl, q = f.q.trim().toLowerCase(), key = f.sort, [name, val, , enough] = COLS[key];
   const half = (p) => p.gp >= (stats[p.team]?.n || 0) / 2; // 出賽達球隊一半場次才列入排行
   const pool = players().filter((p) => (f.team === 'all' || p.team === f.team) && (f.all || f.team !== 'all' || q || (half(p) && (!enough || enough(p)))));
@@ -693,19 +721,22 @@ function playersTable() {
 function playersPage() {
   if (!players().length) return '<h1>球員數據</h1><p class="note">下一次自動更新完成後，這裡就會出現球員數據。</p>';
   const f = state.pl;
-  return `<div class="head"><div><h1>球員數據</h1><p>本季例行賽場均，每次更新自動計算</p></div></div>
+  return `<div class="head"><div><h1>球員數據</h1><p>例行賽場均，每次更新自動計算</p></div></div>
     <div class="card pad plform"><label>搜尋球員<input id="pl-q" type="search" placeholder="英文名字，例如 Doncic" autocomplete="off" value="${esc(f.q)}"></label>
       <label>球隊<select id="pl-team"><option value="all">全部球隊</option>${IDS.map((id) => `<option value="${id}" ${f.team === id ? 'selected' : ''}>${nameOf(id)}</option>`).join('')}</select></label>
-      <label>排行項目<select id="pl-sort">${Object.entries(COLS).map(([k, c]) => `<option value="${k}" ${f.sort === k ? 'selected' : ''}>${c[0]}</option>`).join('')}</select></label>
+      <label>期間<select id="pl-span">${[[0, '本季'], [10, '最近 10 場'], [5, '最近 5 場']].map(([v, t]) => `<option value="${v}" ${f.span === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+      <label>排行項目<select id="pl-sort">${Object.entries(COLS).filter(([k]) => !f.span || k !== 'gp').map(([k, c]) => `<option value="${k}" ${f.sort === k ? 'selected' : ''}>${c[0]}</option>`).join('')}</select></label>
+      ${f.span ? `<label>排序方式<select id="pl-order">${[['value', '數值最高'], ['up', '比本季增加最多'], ['down', '比本季減少最多']].map(([v, t]) => `<option value="${v}" ${f.order === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>` : ''}
       <label class="check"><input id="pl-all" type="checkbox" ${f.all ? 'checked' : ''}> 包含出賽較少的球員</label></div>
     <div id="pl-out">${playersTable()}</div>
-    <p class="foot">排行預設只列出賽達球隊一半場次的球員；命中率另外要求每場至少投進 3 球、三分 1 球或罰球 1.5 球，真實命中率要場均 8 分。真實命中率把三分和罰球一起算進去。轉隊球員的數據是整季合計。</p>`;
+    <p class="foot">${f.span ? `只算球員自己有上場的最近 ${f.span} 場，預設只列兩週內有上場、出賽達球隊一半場次的球員。本季數字包含這幾場。場次少時，命中率高低多半是運氣；分鐘變化比較能看出球隊有沒有重用他。` : '排行預設只列出賽達球隊一半場次的球員；命中率另外要求每場至少投進 3 球、三分 1 球或罰球 1.5 球，真實命中率要場均 8 分。真實命中率把三分和罰球一起算進去。轉隊球員的數據是整季合計。'}</p>`;
 }
 
 function teamPlayers(id) {
   const list = players().filter((p) => p.team === id).sort((a, b) => b.min / b.gp - a.min / a.gp);
-  const cols = ['gp', 'min', 'pts', 'reb', 'ast', 'stl', 'blk', 'tov', 'fg', 'tp', 'ft', 'ts'];
-  return list.length ? `<section><h2>球員場均數據</h2><div class="card scroll"><table class="wide pl"><thead><tr><th scope="col">球員</th>${cols.map((k) => `<th scope="col">${COLS[k][0]}</th>`).join('')}</tr></thead><tbody>${list.map((p) => playerRow(p, cols, 0, false)).join('')}</tbody></table></div></section>` : '';
+  const cols = ['gp', 'min', 'pts', 'reb', 'ast', 'stl', 'blk', 'tov', 'fg', 'tp', 'ft', 'ts'], near = list.some((p) => p.r);
+  const last5 = (p, k) => { const now = lately(p, 5), val = COLS[k][1]; return `<td>${now ? `${one(val(now))} ${gapText(k, val(now), val(p))}` : '—'}</td>`; };
+  return list.length ? `<section><h2>球員場均數據</h2><div class="card scroll"><table class="wide pl"><thead><tr><th scope="col">球員</th>${near ? '<th scope="col">近 5 場分鐘</th><th scope="col">近 5 場得分</th>' : ''}${cols.map((k) => `<th scope="col">${COLS[k][0]}</th>`).join('')}</tr></thead><tbody>${list.map((p) => playerRow(p, cols, 0, false).replace('</th>', `</th>${near ? last5(p, 'min') + last5(p, 'pts') : ''}`)).join('')}</tbody></table></div>${near ? '<p class="foot">近 5 場是球員自己有上場的最近 5 場，後面的數字是和本季平均的差距。</p>' : ''}</section>` : '';
 }
 
 function teamPage() {
@@ -857,7 +888,7 @@ app.addEventListener('change', (e) => {
   if (t.dataset.need) { minLegs[+t.closest('.bet').dataset.gameId] = +t.value || undefined; render(); return; }
   if (t.closest('.sheet, .bet, .hform, .paste')) return;
   if (t.id === 'pl-q') return;
-  if (t.closest('.plform')) Object.assign(state.pl, { team: document.getElementById('pl-team').value, sort: document.getElementById('pl-sort').value, all: document.getElementById('pl-all').checked, more: 50 });
+  if (t.closest('.plform')) Object.assign(state.pl, { team: document.getElementById('pl-team').value, sort: document.getElementById('pl-sort').value, span: +document.getElementById('pl-span').value, order: document.getElementById('pl-order')?.value || 'value', all: document.getElementById('pl-all').checked, more: 50 });
   else if (t.id === 'budget') { const n = parseFloat(t.value); if (n >= 100) { sim.budget = n; saveSim(); } }
   else if (t.dataset.fav) setFavs(t.checked ? [...state.favs, t.dataset.fav] : state.favs.filter((x) => x !== t.dataset.fav));
   else if (t.id === 'date') { if (!t.value) return; Object.assign(state, { day: t.value, game: null }); }

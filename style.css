@@ -267,3 +267,4 @@ tbody .team { display: inline-flex; align-items: center; min-height: 43px; }
 .slip p { margin: 0; }
 .card.pad > .slip { padding-top: 0; border-top: 0; }
 .legrow { display: flex; align-items: center; gap: 6px; min-height: 36px; }
+@media (max-width: 600px) { .plform { grid-template-columns: 1fr 1fr; } .plform label:first-child, .plform .check { grid-column: 1 / -1; } }

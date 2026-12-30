@@ -126,7 +126,7 @@ const hurt = rawInjuries ? tidyInjuries(rawInjuries, season, teamOf) : [];
 const injuries = hurt.length ? { updated: now.toISOString(), list: hurt } : rawInjuries === null ? undefined : old?.injuries;
 
 // ---- 每場球員數據（付費方案才有）：只抓還沒算過的比賽，累加成球員本季總計和球隊每場的四大要素材料 ----
-const VERSION = 1; // 算法改變時加 1，會整季重抓
+const VERSION = 2; // 算法改變時加 1，會整季重抓
 const TOTALS = { fgm: 'fgm', fga: 'fga', m3: 'fg3m', a3: 'fg3a', ftm: 'ftm', fta: 'fta', orb: 'oreb', reb: 'reb', ast: 'ast', stl: 'stl', blk: 'blk', tov: 'turnover', pts: 'pts' };
 const minutes = (t) => { const [m, s] = String(t ?? '').split(':').map(Number); return (m || 0) + (s || 0) / 60; };
 const dayTW = (time) => new Date(Date.parse(time) + 8 * 36e5).toISOString().slice(0, 10);
@@ -146,6 +146,8 @@ function addGame(g, rows, players) {
     if (p.team === team) p.tg++;
     p.gp++; p.min = Math.round((p.min + mp) * 100) / 100;
     for (const [k, from] of Object.entries(TOTALS)) p[k] += x[from] || 0;
+    // 最近 10 場的明細，算近況用：[比賽編號, 分鐘, 依 TOTALS 順序的 13 項, 正負值]
+    p.r = [...(p.r || []), [g.id, Math.round(mp * 10) / 10, ...Object.values(TOTALS).map((from) => x[from] || 0), Number(x.plus_minus) || 0]].sort((a, b) => games.get(a[0]).time.localeCompare(games.get(b[0]).time)).slice(-10);
     players.set(p.id, p);
   }
   g.ab = box[g.away]; g.hb = box[g.home];
@@ -168,7 +170,14 @@ async function fetchStats() {
         addGame(g, mine, players);
       }
     }
-  } catch (e) { console.log(`球員數據沒有抓完，下次再補：${e.message}`); }
+  } catch (e) {
+    console.log(`球員數據沒有抓完，下次再補：${e.message}`);
+    if (!keep && old?.season === season && old.players) { // 整季重抓卻中斷：先沿用完整的舊資料，下次再從頭抓
+      for (const g of list) { delete g.ab; delete g.hb; }
+      for (const o of old.games) { const g = games.get(o.id); if (o.ab && g) Object.assign(g, { ab: o.ab, hb: o.hb }); }
+      return old.players;
+    }
+  }
   console.log(`球員：${players.size} 人，這次新增 ${todo.filter((g) => g.ab).length} 場，待補 ${wait2} 場`);
   return players.size ? { v: VERSION, list: [...players.values()] } : undefined;
 }
