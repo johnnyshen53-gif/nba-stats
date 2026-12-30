@@ -41,6 +41,7 @@ function details(t) {
 }
 
 export function buildStats(games) {
+  const box = {};
   const s = Object.fromEntries(IDS.map((id) => [id, { id, w: 0, l: 0, pf: 0, pa: 0, cw: 0, cl: 0, log: [], list: [], beat: {}, lastDay: null }]));
   for (const g of games) {
     if (!g.final || !s[g.away] || !s[g.home]) continue;
@@ -48,6 +49,7 @@ export function buildStats(games) {
     const b2b = Object.fromEntries([g.away, g.home].map((id) => [id, day - s[id].lastDay === 1]));
     s[g.away].lastDay = s[g.home].lastDay = day;
     if (!g.counts) continue;
+    if (g.ab && g.hb) { (box[g.away] ??= []).push([g.ab, g.hb]); (box[g.home] ??= []).push([g.hb, g.ab]); }
     const same = TEAMS[g.away][1] === TEAMS[g.home][1];
     for (const [me, foe, mine, theirs] of [[g.away, g.home, g.as, g.hs], [g.home, g.away, g.hs, g.as]]) {
       const t = s[me], win = mine > theirs;
@@ -67,6 +69,7 @@ export function buildStats(games) {
     const ten = t.list.slice(-10);
     t.net10 = ten.length ? sum(ten.map((x) => x.mine - x.theirs)) / ten.length : 0;
     details(t);
+    t.four = fourOf(box[t.id] || []); // 沒有球員數據時是 null
   }
   return s;
 }
@@ -152,8 +155,16 @@ export function sheetScore(away, home, { fa = {}, fh = {}, injury = 5, rest = 5,
   return { parts, factor, away: total, home: 10 - total, gap, level: gap >= 1.8 ? 2 : gap >= 0.8 ? 1 : 0 };
 }
 
-// 用本季比賽回測評分表的自動項目（傷兵與四大要素以 5 比 5 計），一樣只用賽前資料
-export function sheetRecord(games, rest) {
+// 四大要素：由每場的 [投進, 出手, 三分進, 罰球出手, 進攻籃板, 防守籃板, 失誤] 加總後計算，單位是百分比
+export function fourOf(rows) { // rows：[[自己, 對手], …]
+  if (!rows.length) return null;
+  const t = (side, i) => sum(rows.map((r) => r[side][i])), fga = t(0, 1);
+  return { efg: (t(0, 0) + t(0, 2) / 2) / fga * 100, tov: t(0, 6) / (fga + 0.44 * t(0, 3) + t(0, 6)) * 100, orb: t(0, 4) / (t(0, 4) + t(1, 5)) * 100, ftr: t(0, 3) / fga * 100 };
+}
+
+// 用本季比賽回測評分表的自動項目（傷兵以 5 比 5 計；有球員數據時會算四大要素），一樣只用賽前資料
+export function sheetRecord(games, rest, useFour = true) {
+  const box = {};
   const m = {}, road = {}, court = {}, all = [0, 0], high = [0, 0], picks = new Map(); // picks：比賽編號 → 賽前看好哪隊、是否明顯優勢
   const add = (o, id, win) => { o[id] ??= { w: 0, n: 0 }; o[id].n++; if (win) o[id].w++; };
   const mean = (a) => a.length ? sum(a) / a.length : 0;
@@ -161,13 +172,13 @@ export function sheetRecord(games, rest) {
   for (const g of games) {
     if (!g.final || !TEAMS[g.home] || !TEAMS[g.away]) continue;
     if (Math.min(m[g.home]?.length || 0, m[g.away]?.length || 0) >= 10) {
-      const s = sheetScore(of(g.away), of(g.home), { rest: restScore(rest.get(g.id)), court: courtScore(road[g.away] || { w: 0, n: 0 }, court[g.home] || { w: 0, n: 0 }) });
+      const s = sheetScore(of(g.away), of(g.home), { rest: restScore(rest.get(g.id)), court: courtScore(road[g.away] || { w: 0, n: 0 }, court[g.home] || { w: 0, n: 0 }), fa: (useFour && fourOf(box[g.away] || [])) || {}, fh: (useFour && fourOf(box[g.home] || [])) || {} });
       const hit = s.home > s.away === g.hs > g.as ? 1 : 0;
       all[0] += hit; all[1]++;
       if (s.level === 2) { high[0] += hit; high[1]++; }
       picks.set(g.id, { team: s.home > s.away ? g.home : g.away, sure: s.level === 2 });
     }
-    if (g.counts) { (m[g.home] ??= []).push(g.hs - g.as); (m[g.away] ??= []).push(g.as - g.hs); add(court, g.home, g.hs > g.as); add(road, g.away, g.as > g.hs); }
+    if (g.counts) { (m[g.home] ??= []).push(g.hs - g.as); (m[g.away] ??= []).push(g.as - g.hs); add(court, g.home, g.hs > g.as); add(road, g.away, g.as > g.hs); if (g.ab && g.hb) { (box[g.away] ??= []).push([g.ab, g.hb]); (box[g.home] ??= []).push([g.hb, g.ab]); } }
   }
   return { all, high, picks };
 }
@@ -234,6 +245,24 @@ export function syncHurt(hurt, feed, today) {
       }
     }
     if (JSON.stringify(y) === JSON.stringify(x)) return x;
+    changed = true; return y;
+  });
+  return { list, changed };
+}
+
+// 用球員數據自動填傷兵名單的平均分鐘、本季出賽場數、開始缺陣日。DPM 沒有來源，保留自己填的
+export function fillHurt(hurt, players, games) {
+  let changed = false;
+  const list = hurt.map((x) => {
+    if (TRADED.test(x.reason || '')) return x;
+    const p = players.find((q) => q.team === x.team && sameName(q.name, x.name)) || players.find((q) => sameName(q.name, x.name));
+    if (!p) return x;
+    const y = { ...x, min: Math.round(p.min / p.gp * 10) / 10, gp: p.team === x.team ? p.tg : 0 };
+    if (x.status !== 'gtd' && !x.gone && p.team === x.team) {
+      const first = games.find((g) => g.ab && (g.away === x.team || g.home === x.team) && dayOf(g.time) > p.last); // 最後一次上場後，球隊的下一場
+      if (first) y.since = dayOf(first.time);
+    }
+    if (y.min === x.min && y.gp === x.gp && y.since === x.since) return x;
     changed = true; return y;
   });
   return { list, changed };

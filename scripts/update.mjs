@@ -34,7 +34,7 @@ async function fetchAll(path, query) {
   const all = [];
   let cursor = null;
   do {
-    const p = new URLSearchParams({ ...query, per_page: 100 });
+    const p = new URLSearchParams([...Object.entries(query).flatMap(([k, v]) => [v].flat().map((x) => [k, x])), ['per_page', 100]]);
     if (cursor) p.set('cursor', cursor);
     const { data, meta } = await ask(path, p);
     all.push(...data);
@@ -77,6 +77,7 @@ function tidyInjuries(raw, season, teamOf) {
     let back = backDay(x.return_date, season), status = /season/i.test(says) ? 'season' : /^(out|susp)/i.test(says) ? 'out' : 'gtd';
     const game = backDay(text.match(/\d{4}-\d\d-\d\d/)?.[0], season); // 這個狀態說的是哪一場（台灣日期）
     if (back && back < now - 45 * 864e5) status = 'season'; // 例如 12 月時寫 10/1，表示要等下一季
+    if (back && back >= Date.UTC(season + 1, 5, 25)) status = 'season'; // 復出日在總冠軍賽之後
     list.push({ id: p.id, team, name: `${p.first_name} ${p.last_name}`.trim(), status, back: back && status !== 'season' ? new Date(back).toISOString().slice(0, 10) : '',
       game: game ? new Date(game).toISOString().slice(0, 10) : '', part: /^susp/i.test(says) ? 'suspension' : (text.match(BODY)?.[0] || '').toLowerCase() }); // 只留受傷部位，不轉載整段說明
   }
@@ -122,10 +123,60 @@ if (old?.season === season && list.length < old.games.length * 0.9) throw new Er
 
 // 名單是空的或暫時失敗就沿用上一次的；方案不含傷兵就不放
 const hurt = rawInjuries ? tidyInjuries(rawInjuries, season, teamOf) : [];
-const injuries = hurt.length ? { updated: now.toISOString(), sample: [...rawInjuries.filter((x) => x.return_date).slice(0, 3), ...rawInjuries.filter((x) => !/\d{4}-\d\d-\d\d/.test(x.description)).slice(0, 3), ...rawInjuries.slice(0, 3)].map((x) => [x.status, x.return_date, String(x.description || '').slice(0, 120)]), list: hurt } : rawInjuries === null ? undefined : old?.injuries;
+const injuries = hurt.length ? { updated: now.toISOString(), list: hurt } : rawInjuries === null ? undefined : old?.injuries;
+
+// ---- 每場球員數據（付費方案才有）：只抓還沒算過的比賽，累加成球員本季總計和球隊每場的四大要素材料 ----
+const VERSION = 1; // 算法改變時加 1，會整季重抓
+const TOTALS = { fgm: 'fgm', fga: 'fga', m3: 'fg3m', a3: 'fg3a', ftm: 'ftm', fta: 'fta', orb: 'oreb', reb: 'reb', ast: 'ast', stl: 'stl', blk: 'blk', tov: 'turnover', pts: 'pts' };
+const minutes = (t) => { const [m, s] = String(t ?? '').split(':').map(Number); return (m || 0) + (s || 0) / 60; };
+const dayTW = (time) => new Date(Date.parse(time) + 8 * 36e5).toISOString().slice(0, 10);
+
+function addGame(g, rows, players) {
+  const box = {};
+  for (const x of rows) {
+    const team = x.team?.abbreviation, mp = minutes(x.min);
+    if (!x.player?.id || (team !== g.away && team !== g.home)) continue;
+    const b = (box[team] ??= [0, 0, 0, 0, 0, 0, 0]); // 投進、出手、三分進、罰球出手、進攻籃板、防守籃板、失誤
+    ['fgm', 'fga', 'fg3m', 'fta', 'oreb', 'dreb', 'turnover'].forEach((k, i) => { b[i] += x[k] || 0; });
+    if (!mp) continue; // 沒上場
+    const old = players.get(x.player.id);
+    const p = old || { id: x.player.id, name: `${x.player.first_name} ${x.player.last_name}`.trim(), team, pos: x.player.position || '', gp: 0, tg: 0, last: '', min: 0, ...Object.fromEntries(Object.keys(TOTALS).map((k) => [k, 0])) };
+    const day = dayTW(g.time);
+    if (day >= p.last) { if (p.team !== team) Object.assign(p, { team, tg: 0 }); p.last = day; } // tg：在目前球隊的出賽場數
+    if (p.team === team) p.tg++;
+    p.gp++; p.min = Math.round((p.min + mp) * 100) / 100;
+    for (const [k, from] of Object.entries(TOTALS)) p[k] += x[from] || 0;
+    players.set(p.id, p);
+  }
+  g.ab = box[g.away]; g.hb = box[g.home];
+}
+
+async function fetchStats() {
+  const keep = old?.season === season && old.players?.v === VERSION;
+  const players = new Map(keep ? old.players.list.map((p) => [p.id, p]) : []);
+  if (keep) for (const o of old.games) { const g = games.get(o.id); if (o.ab && g?.final) Object.assign(g, { ab: o.ab, hb: o.hb }); }
+  const todo = list.filter((g) => g.final && g.counts && !g.ab);
+  let wait2 = 0;
+  try {
+    for (let i = 0; i < todo.length; i += 10) {
+      const part = todo.slice(i, i + 10), rows = await fetchAll('stats', { 'game_ids[]': part.map((g) => g.id) });
+      for (const g of part) {
+        const mine = rows.filter((x) => x.game?.id === g.id), pts = (id) => mine.filter((x) => x.team?.abbreviation === id).reduce((n, x) => n + (x.pts || 0), 0);
+        const ok = pts(g.away) === g.as && pts(g.home) === g.hs; // 球員得分加總要等於比分，不然就是資料還沒到齊
+        if (!mine.length || (!ok && now - Date.parse(g.time) < 3 * 864e5)) { wait2++; continue; }
+        if (!ok) console.log(`第 ${g.id} 場球員得分和比分不符，仍採用`);
+        addGame(g, mine, players);
+      }
+    }
+  } catch (e) { console.log(`球員數據沒有抓完，下次再補：${e.message}`); }
+  console.log(`球員：${players.size} 人，這次新增 ${todo.filter((g) => g.ab).length} 場，待補 ${wait2} 場`);
+  return players.size ? { v: VERSION, list: [...players.values()] } : undefined;
+}
+const players = rawInjuries ? await fetchStats() : old?.players; // 停訂或暫時失敗時沿用舊的
+if (!rawInjuries && old?.season === season) for (const o of old.games) { const g = games.get(o.id); if (o.ab && g) Object.assign(g, { ab: o.ab, hb: o.hb }); }
 
 await mkdir(new URL('../data/', import.meta.url), { recursive: true });
 const tmp = new URL('../data/games.tmp', import.meta.url);
-await writeFile(tmp, JSON.stringify({ updated: now.toISOString(), season, injuries, games: list }).replaceAll('{"id"', '\n{"id"') + '\n');
+await writeFile(tmp, JSON.stringify({ updated: now.toISOString(), season, injuries, players, games: list }).replaceAll('{"id"', '\n{"id"') + '\n');
 await rename(tmp, OUT);
 console.log(`完成：${season} 球季共 ${list.length} 場，已打完 ${list.filter((g) => g.final).length} 場`);

@@ -246,3 +246,18 @@ tbody .team { display: inline-flex; align-items: center; min-height: 43px; }
 .others ul { list-style: none; margin: 0; padding: 0; }
 .others li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 4px 0; border-bottom: 1px solid #E3E9F2; }
 .others li button { flex: none; min-height: 44px; }
+.plform { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px 16px; align-items: end; }
+.plform label { display: flex; flex-direction: column; gap: 4px; font-weight: 500; }
+.plform input[type=search], .plform select { width: 100%; height: 44px; padding: 0 10px; border: 1px solid #8496B2; border-radius: 6px; background: #fff; }
+.plform .check { flex-direction: row; align-items: center; gap: 8px; min-height: 44px; }
+.plform .check input { width: 20px; height: 20px; margin: 0; accent-color: var(--blue); }
+.pl { min-width: max-content; }
+.pl th:first-child { position: sticky; left: 0; z-index: 1; width: auto; background: inherit; }
+.pl tbody tr { background: #fff; }
+.pl tbody tr.hl { background: #FFF8E1; }
+.pl thead tr { background: var(--soft); }
+.pl .plain { min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; }
+.pl [aria-sort] .plain { color: var(--blue); font-weight: 700; }
+#pl-out { display: flex; flex-direction: column; gap: 12px; }
+@media (max-width: 640px) { nav a { padding: 0 10px; } .pl th:first-child { max-width: 172px; white-space: normal; } }
+.gap0 { margin: 0; }
