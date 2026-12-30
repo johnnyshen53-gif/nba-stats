@@ -317,6 +317,42 @@ export function fillHurt(hurt, players, games) {
   return { list, changed };
 }
 
+// ---- 讀懂從 Databallr 複製的表格（使用者自己複製貼上，不自動抓）----
+// 貼上的文字每格一行。每位球員有一行「隊 • 位置 • 年」：上一行是名字，下面依序是出賽、分鐘、OnBall%、DPM、ODPM、DDPM、得分…
+// 表格裡 rTS% 也帶正負號，所以不能只看正負號：要連續三個都帶正負號，而且第一個 ≈ 後兩個相加（DPM = 進攻 + 防守），才確定是 DPM
+const ABBR = { GS: 'GSW', SA: 'SAS', NY: 'NYK', NO: 'NOP', BRK: 'BKN', PHO: 'PHX', CHO: 'CHA', UTAH: 'UTA', WSH: 'WAS' };
+const ROW = /^([A-Z]{2,4})\s*•.*?(\d{4})$/, SIGNED = /^([+-]\d{1,2}\.\d+|0\.0+)$/;
+function dpmIn(cells) {
+  for (let i = 0; i < cells.length; i++) {
+    const v = [];
+    for (let j = i; v.length < 3 && SIGNED.test(cells[j] || ''); j++) { v.push(+cells[j]); if (/^\d{1,3}$/.test(cells[j + 1] || '')) j++; } // 每個數字後面跟著一格百分位，跳過
+    if (v.length === 3 && Math.abs(v[0] - v[1] - v[2]) < 0.16 && Math.abs(v[0]) <= 15) return v[0]; // 四捨五入最多差 0.1
+  }
+}
+export function readDpms(text, year) { // 回傳 rows 讀到的人、bad 讀不到 DPM 的名字、old 其他球季的人數、total 表格總人數
+  const t = String(text).split(/[\n\r\t]+/).map((x) => x.trim().replace(/[−–]/g, '-')).filter(Boolean), at = t.flatMap((x, i) => ROW.test(x) ? [i] : []);
+  const rows = new Map(), bad = []; let old = 0;
+  at.forEach((i, n) => {
+    const [, team, y] = t[i].match(ROW), name = (t[i - 1] || '').slice(0, 40), id = ABBR[team] || team;
+    if (!plain(name)) return;
+    if (year && +y !== year) { old++; return; }
+    const dpm = dpmIn(t.slice(i + 1, at[n + 1]));
+    if (dpm === undefined) bad.push(name); else rows.set(`${plain(name)}|${id}`, { name, team: id, dpm });
+  });
+  const r = t.findIndex((x) => /^RECORDS$/i.test(x));
+  return { rows: [...rows.values()], bad, old, total: r > 0 && /^\d+$/.test(t[r - 1]) ? +t[r - 1] : null };
+}
+// 分段貼上要累加：同一個人換成新的，其他人保留
+export function addDpms(have, rows) {
+  const names = new Set(rows.map((x) => plain(x.name)));
+  return [...have.filter((x) => !names.has(plain(x.name))), ...rows];
+}
+// 用名字找貼上的 DPM。只有一位同名就用他（換隊也找得到）；兩人以上同名時一定要同隊，不猜
+export function dpmFinder(list) {
+  const m = byName(list);
+  return (x) => { const a = m.get(plain(x.name)) || []; return a.length === 1 ? a[0] : a.find((p) => p.team === x.team); };
+}
+
 // 估計 DPM：先用公開的 BPM 2.0 係數（每 100 回合的基本數據 → 影響力，再讓全隊加總等於球隊淨勝分），
 // 再用 50 名球員的真 DPM 校正（2026-12-30；留一驗證平均誤差約 1.0）。防守很難從基本數據看出來，所以只是估計
 const BPM = { pts: [0.86, 0.86], fga: [-0.56, -0.78], fta: [-0.246, -0.343], m3: [0.389, 0.389], ast: [0.58, 1.034], tov: [-0.964, -0.964], orb: [0.613, 0.181], drb: [0.116, 0.181], stl: [1.369, 1.008], blk: [1.327, 0.703] }; // [後衛, 中鋒]
