@@ -272,3 +272,12 @@ tbody .team { display: inline-flex; align-items: center; min-height: 43px; }
 .fresh { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 8px; }
 .btn { display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border: 1px solid #B8C5DA; border-radius: 6px; background: #fff; color: var(--ink, #0F172A); font-weight: 500; text-decoration: none; }
 .btn:hover { border-color: var(--blue); }
+.boxcard { margin-top: 16px; }
+.boxhead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 14px 24px; }
+.boxhead h3 { margin: 0; font-size: 18px; }
+.boxmsg { padding: 12px 24px 16px; }
+.boxt th, .boxt td { padding: 0 7px; }
+.boxt th:first-child { padding-left: 24px; }
+.boxt td:last-child, .boxt th:last-child { padding-right: 24px; }
+.boxt tbody th { font-size: 14px; }
+@media (max-width: 600px) { .boxhead, .boxmsg { padding-left: 16px; padding-right: 16px; } .boxt th:first-child { padding-left: 16px; max-width: 132px; } }

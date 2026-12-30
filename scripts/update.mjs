@@ -1,6 +1,6 @@
 // 向 BALLDONTLIE 拿本季所有比賽，整理後存成 data/games.json
 // 執行方式：BALLDONTLIE_API_KEY=你的金鑰 node scripts/update.mjs
-import { readFile, writeFile, mkdir, rename } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, rename, readdir } from 'node:fs/promises';
 
 const KEY = process.env.BALLDONTLIE_API_KEY;
 const BASE = process.env.API_BASE || 'https://api.balldontlie.io/v1';
@@ -153,11 +153,55 @@ function addGame(g, rows, players) {
   g.ab = box[g.away]; g.hb = box[g.home];
 }
 
+// ---- 單場球員數據：賽程頁用。每個台灣日期存一個小檔 data/box/日期.json，點到那天才下載，首頁不會變慢 ----
+const BOX = new URL('../data/box/', import.meta.url);
+// 每位球員一列：[名字, 上場秒數, 依序以下各項]，順序要和 app.js 的 boxTable 一致
+const LINE = ['pts', 'reb', 'ast', 'stl', 'blk', 'turnover', 'fgm', 'fga', 'fg3m', 'fg3a', 'ftm', 'fta', 'plus_minus'];
+const boxes = new Map(), boxed = new Set(), dirty = new Set(); // 日期 → 那天的內容；已經有數據的比賽；這次要重寫的日期
+
+async function readBoxes() {
+  let files = [];
+  try { files = await readdir(BOX); } catch {} // 第一次執行還沒有資料夾
+  for (const f of files.filter((x) => /^\d{4}-\d\d-\d\d\.json$/.test(x))) {
+    try {
+      const day = JSON.parse(await readFile(new URL(f, BOX), 'utf8'));
+      boxes.set(f.slice(0, 10), day);
+      for (const id of Object.keys(day)) boxed.add(+id);
+    } catch { console.log(`${f} 讀不出來，會重新抓`); }
+  }
+}
+
+function addBox(g, rows) {
+  const side = (id) => rows.filter((x) => x.team?.abbreviation === id && x.player?.id && minutes(x.min))
+    .map((x) => [`${x.player.first_name} ${x.player.last_name}`.trim(), Math.round(minutes(x.min) * 60), ...LINE.map((k) => Number(x[k]) || 0)])
+    .sort((a, b) => b[1] - a[1] || b[2] - a[2]); // 上場時間多的在前，一樣就看得分
+  const day = dayTW(g.time);
+  if (!boxes.has(day)) boxes.set(day, {});
+  boxes.get(day)[g.id] = { [g.away]: side(g.away), [g.home]: side(g.home) };
+  boxed.add(g.id); dirty.add(day);
+}
+
+async function saveBoxes() {
+  if (!dirty.size) return;
+  await mkdir(BOX, { recursive: true });
+  for (const day of dirty) {
+    const tmp = new URL(`${day}.tmp`, BOX);
+    await writeFile(tmp, JSON.stringify(boxes.get(day)).replaceAll('],[', '],\n[') + '\n');
+    await rename(tmp, new URL(`${day}.json`, BOX));
+  }
+  dirty.clear();
+  console.log(`單場球員數據：存檔完成，共 ${boxed.size} 場`);
+}
+
 async function fetchStats() {
   const keep = old?.season === season && old.players?.v === VERSION;
   const players = new Map(keep ? old.players.list.map((p) => [p.id, p]) : []);
   if (keep) for (const o of old.games) { const g = games.get(o.id); if (o.ab && g?.final) Object.assign(g, { ab: o.ab, hb: o.hb }); }
-  const todo = list.filter((g) => g.final && g.counts && !g.ab);
+  await readBoxes();
+  const fresh = (g) => g.counts && !g.ab; // 還沒累加進球員本季數據。已經累加過、只缺單場數據的舊比賽不能再加一次
+  const finals = list.filter((g) => g.final);
+  const todo = [...finals.filter(fresh), ...finals.filter((g) => !fresh(g) && !boxed.has(g.id)).reverse()]; // 新比賽先抓，再從最近的往回補
+  let added = 0;
   let wait2 = 0;
   try {
     for (let i = 0; i < todo.length; i += 10) {
@@ -167,18 +211,21 @@ async function fetchStats() {
         const ok = pts(g.away) === g.as && pts(g.home) === g.hs; // 球員得分加總要等於比分，不然就是資料還沒到齊
         if (!mine.length || (!ok && now - Date.parse(g.time) < 3 * 864e5)) { wait2++; continue; }
         if (!ok) console.log(`第 ${g.id} 場球員得分和比分不符，仍採用`);
-        addGame(g, mine, players);
+        addBox(g, mine);
+        if (fresh(g)) { addGame(g, mine, players); added++; }
       }
     }
   } catch (e) {
     console.log(`球員數據沒有抓完，下次再補：${e.message}`);
+    await saveBoxes(); // 已經抓到的單場數據先存，下次接著補
     if (!keep && old?.season === season && old.players) { // 整季重抓卻中斷：先沿用完整的舊資料，下次再從頭抓
       for (const g of list) { delete g.ab; delete g.hb; }
       for (const o of old.games) { const g = games.get(o.id); if (o.ab && g) Object.assign(g, { ab: o.ab, hb: o.hb }); }
       return old.players;
     }
   }
-  console.log(`球員：${players.size} 人，這次新增 ${todo.filter((g) => g.ab).length} 場，待補 ${wait2} 場`);
+  await saveBoxes();
+  console.log(`球員：${players.size} 人，這次新增 ${added} 場，待補 ${wait2} 場`);
   return players.size ? { v: VERSION, list: [...players.values()] } : undefined;
 }
 const players = rawInjuries ? await fetchStats() : old?.players; // 停訂或暫時失敗時沿用舊的
