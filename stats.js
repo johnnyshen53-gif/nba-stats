@@ -140,6 +140,7 @@ export function restScore([away, home]) {
 const steady = (rec) => (rec.w + 5) / (rec.n + 10);
 export const courtScore = (awayRec, homeRec) => Math.round(clamp(5 + 5 * (steady(awayRec) - steady(homeRec))) * 10) / 10;
 
+export const SURE = 2; // 明顯優勢的門檻。四大要素和淨效率有重疊，會放大分差，所以從原本的 1.8 提高（本季回測）
 // away、home：{ net, net10 }；fa、fh：四大要素（可缺）；injury、rest、court：客隊分數
 export function sheetScore(away, home, { fa = {}, fh = {}, injury = 5, rest = 5, court = 3.5 } = {}) {
   const mix = (t) => t.net * 0.65 + t.net10 * 0.35;
@@ -152,7 +153,7 @@ export function sheetScore(away, home, { fa = {}, fh = {}, injury = 5, rest = 5,
   const parts = { net, four, injury, rest, home: court };
   const total = sum(Object.entries(WEIGHTS).map(([k, w]) => w * parts[k]));
   const gap = Math.abs(10 - 2 * total);
-  return { parts, factor, away: total, home: 10 - total, gap, level: gap >= 1.8 ? 2 : gap >= 0.8 ? 1 : 0 };
+  return { parts, factor, away: total, home: 10 - total, gap, level: gap >= SURE ? 2 : gap >= 0.8 ? 1 : 0 };
 }
 
 // 四大要素：由每場的 [投進, 出手, 三分進, 罰球出手, 進攻籃板, 防守籃板, 失誤] 加總後計算，單位是百分比
