@@ -186,7 +186,7 @@ export function sheetRecord(games, rest, useFour = true) {
 
 // 傷兵換算器：每名缺陣球員讓球隊少幾分 =（DPM − 替補水準）× 上場分鐘 ÷ 48
 const REPLACEMENT = -2; // 頂替上場的人假設是替補水準，DPM 約 −2
-export const outLoss = (outs, team) => sum(outs.filter((o) => o.team === team && Number.isFinite(o.dpm) && Number.isFinite(o.min)).map((o) => (o.dpm - REPLACEMENT) * o.min / 48));
+export const outLoss = (outs, team) => sum(outs.filter((o) => o.team === team && Number.isFinite(o.dpm) && Number.isFinite(o.min)).map((o) => Math.max(0, (o.dpm - REPLACEMENT) * o.min / 48)));
 // 缺陣一陣子後，球隊成績已經反映一部分影響：比例照淨效率的算法（本季 65%、近 10 場 35%）
 // missed：這名球員已缺席的場數（連續到現在）、played：球隊本季已打場數、gp：他本季出賽場數（可不填）
 // 有填 gp 時，本季部分改用「球隊場數 − 出賽場數」，季中斷斷續續缺席的也算得到
@@ -199,12 +199,24 @@ export function reflected(missed, played, gp) {
 // 換成傷兵單項分：讓「少 1 分」對總分的影響，和淨效率項目差 1 分時相同（1/4 × 35% ÷ 20%）
 export const injuryScore = (lossAway, lossHome) => clamp(5 + (lossHome - lossAway) / 4 * WEIGHTS.net / WEIGHTS.injury);
 
-// 模擬投注結算：贏拿回 下注 × 賠率，輸拿回 0，延期退回本金，還沒打完回傳 null
-export function settle(bet, game) {
-  if (!game) return null;
-  if (game.postponed) return bet.stake;
-  if (!game.final) return null;
-  return bet.team === (game.hs > game.as ? game.home : game.away) ? bet.stake * bet.odds : 0;
+// 模擬投注結算：單場是一場，過關是 legs 裡的每一場都要猜對
+// 贏拿回 下注 × 賠率（過關是各場賠率相乘），任何一場輸就是 0；延期的那場賠率算 1，全部延期等於退回本金；還沒分出結果回傳 null
+export const legsOf = (bet) => bet.legs || [bet];
+export function settle(bet, find) {
+  const rates = legsOf(bet).map((x) => {
+    const g = find(x.game);
+    if (!g) return null;
+    if (g.postponed) return 1;
+    if (!g.final) return null;
+    return x.team === (g.hs > g.as ? g.home : g.away) ? x.odds : 0;
+  });
+  if (rates.includes(0)) return 0; // 過關只要錯一場就輸了，不用等其他場
+  return rates.includes(null) ? null : bet.stake * rates.reduce((a, b) => a * b, 1);
+}
+// 過關單合不合規定：至少要有各場要求的關數。台灣運彩的例外：要過 3 關的比賽，搭到可單場買的比賽就不受限制
+export function slipNeed(legs) {
+  const need = Math.max(2, ...legs.map((x) => x.min));
+  return need === 3 && legs.some((x) => x.min === 1) ? 2 : need;
 }
 
 // ---- 自動傷兵名單（BALLDONTLIE）和自己填的名單合併 ----

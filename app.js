@@ -1,5 +1,5 @@
 // 畫面：讀 data/games.json，依照「目前選了什麼」（state）重畫頁面
-import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, reflected, settle, sameName, feedKey, findFeed, syncHurt, TRADED, fillHurt, playerFinder, estimateDpm } from './stats.js?v=21';
+import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, reflected, settle, legsOf, slipNeed, sameName, feedKey, findFeed, syncHurt, TRADED, fillHurt, playerFinder, estimateDpm } from './stats.js?v=22';
 
 const FAV = 'nba-favs';
 const app = document.getElementById('app');
@@ -324,7 +324,15 @@ const odds = {}; // 輸入中的賠率：{ 比賽編號: { 球隊: 賠率 } }
 const gameOf = (id) => games.find((g) => g.id === id);
 const money = (v) => Math.round(Math.abs(v)).toLocaleString('en-US');
 const plus = (v) => (Math.round(v) < 0 ? '−' : Math.round(v) > 0 ? '+' : '') + money(v);
-const spent = (day) => sum(sim.bets.filter((b) => { const g = gameOf(b.game); return g && dayOf(g.time) === day && !g.postponed; }).map((b) => b.stake));
+const betGames = (b) => legsOf(b).map((x) => gameOf(x.game));
+const firstGame = (b) => betGames(b).filter(Boolean).sort((x, y) => x.time.localeCompare(y.time))[0]; // 過關算在最早開打那場的日期
+const refunded = (b) => betGames(b).every((g) => g?.postponed);
+const spent = (day) => sum(sim.bets.filter((b) => { const g = firstGame(b); return g && dayOf(g.time) === day && !refunded(b); }).map((b) => b.stake));
+const product = (a) => a.reduce((x, y) => x * y, 1);
+const minLegs = {}; // 每場的「過關數」：運彩賽事編號旁的小數字，1 可單場買，2、3 要湊滿關數
+const SLIP = 'nba-slip'; // 還沒買的過關單，重新整理後還在
+let slip = (() => { try { const a = JSON.parse(localStorage.getItem(SLIP)); return Array.isArray(a) ? a.filter((x) => TEAMS[x?.team] && x.odds > 1 && [1, 2, 3].includes(x.min)) : []; } catch { return []; } })();
+const saveSlip = () => { try { localStorage.setItem(SLIP, JSON.stringify(slip)); } catch {} };
 const chance = (g, id) => { const p = pred.home.get(g.id); return id === g.home ? p : 1 - p; };
 // 有把握：評分表是明顯優勢局，而且買的就是看好的那隊
 const isSure = (g, id) => { const { s } = sheetNow(g); return s.level === 2 && id === (s.home > s.away ? g.home : g.away); };
@@ -338,16 +346,18 @@ function verdict(g, id) {
 
 function betBox(g) {
   if (Date.now() >= Date.parse(g.time)) return '<div class="bet"><h3>模擬投注</h3><p class="hint">比賽已經開打，不能再下注，這樣紀錄才公平。</p></div>';
-  const day = dayOf(g.time), left = Math.max(0, sim.budget - spent(day)), mineBets = sim.bets.filter((b) => b.game === g.id);
+  const day = dayOf(g.time), left = Math.max(0, sim.budget - spent(day)), mineBets = sim.bets.filter((b) => legsOf(b).some((x) => x.game === g.id)), need = minLegs[g.id];
   const side = (id) => `<div class="betside"><label for="odd-${id}"><b>${nameOf(id)}</b>賠率${isSure(g, id) ? '<span class="tag">有把握</span>' : ''}</label>
       <input id="odd-${id}" type="number" inputmode="decimal" min="1.01" max="50" step="0.01" placeholder="例如 1.75" data-odd="${id}" value="${odds[g.id]?.[id] ?? ''}">
-      <p class="hint" id="ev-${id}" aria-live="polite">${verdict(g, id)}</p><button id="buy-${id}" data-buy="${id}">模擬買${nameOf(id)}</button></div>`;
+      <p class="hint" id="ev-${id}" aria-live="polite">${verdict(g, id)}</p>${need === 1 ? `<button id="buy-${id}" data-buy="${id}">單場模擬買${nameOf(id)}</button>` : ''}<button id="leg-${id}" data-leg="${id}">把${nameOf(id)}加入過關單</button></div>`;
   return `<div class="bet" data-game-id="${g.id}"><h3>模擬投注（假錢）</h3>
     <p class="hint">照台灣運彩「不讓分」的賠率輸入。${short(day)} 還可以用 ${money(left)} 元。</p>
+    <label class="stake need" for="need">過關數 <select id="need" data-need="1"><option value="">請選擇</option>${[[1, '1（可單場買）'], [2, '2（至少兩場一起買）'], [3, '3（至少三場一起買）']].map(([v, t]) => `<option value="${v}" ${need === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+    <p class="hint">看運彩賽事編號旁邊的小數字。${need > 1 ? `這場不能單買，要和其他比賽湊滿 ${need} 場，全部猜對才算贏。` : ''}</p>
     <div class="betsides">${side(g.away)}${side(g.home)}</div>
-    <label class="stake" for="stake">金額 <input id="stake" type="number" inputmode="numeric" min="100" step="10" value="${Math.min(100, left)}"> 元</label>
+    ${need === 1 ? `<label class="stake" for="stake">單場金額 <input id="stake" type="number" inputmode="numeric" min="100" step="10" value="${Math.min(100, left)}"> 元</label>` : ''}
     <p id="bet-msg" class="err" role="alert"></p>
-    ${mineBets.length ? `<p>已模擬買：${mineBets.map((b) => `${nameOf(b.team)} ${money(b.stake)} 元（${b.odds.toFixed(2)}）`).join('、')}。<a href="#sim">看全部紀錄</a></p>` : ''}</div>`;
+    ${mineBets.length ? `<p>已模擬買：${mineBets.map((b) => b.legs ? `${b.legs.length} 關（${b.legs.map((x) => nameOf(x.team)).join('、')}）${money(b.stake)} 元` : `${nameOf(b.team)} ${money(b.stake)} 元（${b.odds.toFixed(2)}）`).join('、')}。<a href="#sim">看全部紀錄</a></p>` : ''}</div>`;
 }
 
 function buy(g, id) {
@@ -357,8 +367,40 @@ function buy(g, id) {
   if (!o) return msg(`請先輸入${nameOf(id)}的賠率，要大於 1。`);
   if (!(stake >= 100)) return msg('金額至少 100 元。');
   if (stake > left) return msg(`超過當天預算，還可以用 ${money(Math.max(0, left))} 元。想省著用是好事，不必每天花完。`);
-  sim.bets.push({ id: Date.now(), game: g.id, team: id, odds: o, stake, p: chance(g, id), sure: isSure(g, id) });
+  sim.bets.push({ id: Date.now(), game: g.id, team: id, odds: o, stake, p: chance(g, id), sure: isSure(g, id), min: 1 });
   saveSim(); render();
+}
+
+// 過關單：先把每場加進來，湊滿關數再一起買，全部猜對才贏
+function addLeg(g, id) {
+  const msg = (t) => { document.getElementById('bet-msg').textContent = t; }, o = odds[g.id]?.[id];
+  if (Date.now() >= Date.parse(g.time)) return msg('比賽已經開打，不能再下注。');
+  if (!minLegs[g.id]) { msg('請先選過關數（運彩賽事編號旁邊的小數字）。'); document.getElementById('need').focus(); return; }
+  if (!o) return msg(`請先輸入${nameOf(id)}的賠率，要大於 1。`);
+  if (slip.length >= 8 && !slip.some((x) => x.game === g.id)) return msg('過關單最多放 8 場。');
+  slip = [...slip.filter((x) => x.game !== g.id), { game: g.id, team: id, odds: o, min: minLegs[g.id] }]; // 同一場只能選一隊
+  saveSlip(); render();
+}
+const slipNow = () => slip.map((x) => ({ ...x, g: gameOf(x.game) })).filter((x) => x.g);
+
+function slipBox() {
+  const legs = slipNow();
+  if (!legs.length) return '';
+  const need = slipNeed(legs), rate = product(legs.map((x) => x.odds)), p = product(legs.map((x) => chance(x.g, x.team))), back = p * rate, day = dayOf([...legs].sort((a, b) => a.g.time.localeCompare(b.g.time))[0].g.time), left = Math.max(0, sim.budget - spent(day));
+  return `<div class="bet slip"><h3>過關單（假錢）</h3><ul>${legs.map((x) => `<li><span><b>${nameOf(x.team)}</b> ${x.odds.toFixed(2)}${isSure(x.g, x.team) ? '<span class="tag">有把握</span>' : ''}<br><small>${short(dayOf(x.g.time))} ${timeOf(x.g)} ${nameOf(x.g.away)}對${nameOf(x.g.home)}，過關數 ${x.min}${Date.now() >= Date.parse(x.g.time) ? '，<b class="neg">已開打</b>' : ''}</small></span><button data-unleg="${x.game}" aria-label="把${nameOf(x.team)}移出過關單">移除</button></li>`).join('')}</ul>
+    ${legs.length < need ? `<p>還差 <b>${need - legs.length}</b> 場才能買，請到賽程頁再加其他比賽。</p>` : `<p>總賠率 <b>${rate.toFixed(2)}</b>，${legs.length} 場全對的機率約 ${pct(p)}。每投 100 元平均拿回 <b class="${back >= 1 ? 'pos' : 'neg'}">${Math.round(back * 100)} 元</b>，${back >= 1 ? '划算' : '不划算'}</p>
+    <label class="stake" for="slip-stake">金額 <input id="slip-stake" type="number" inputmode="numeric" min="100" step="10" value="${Math.min(100, left)}"> 元</label><p class="hint">算在 ${short(day)} 的預算，還可以用 ${money(left)} 元。錯一場就全輸。</p>
+    <button data-buyslip="1">模擬買 ${legs.length} 關</button>`}<p id="slip-msg" class="err" role="alert"></p></div>`;
+}
+
+function buySlip() {
+  const msg = (t) => { document.getElementById('slip-msg').textContent = t; }, legs = slipNow();
+  if (legs.some((x) => Date.now() >= Date.parse(x.g.time) || x.g.final)) return msg('有比賽已經開打，請先移除那一場。');
+  if (legs.some((x) => x.g.postponed)) return msg('有比賽延期，請先移除那一場。');
+  const id = Date.now(), stake = parseFloat(document.getElementById('slip-stake').value), b = { id, stake, legs: legs.map(({ g, ...x }) => ({ ...x, p: chance(g, x.team), sure: isSure(g, x.team) })) }, left = sim.budget - spent(dayOf(firstGame(b).time));
+  if (!(stake >= 100)) return msg('金額至少 100 元。');
+  if (stake > left) return msg(`超過當天預算，還可以用 ${money(Math.max(0, left))} 元。想省著用是好事，不必每天花完。`);
+  sim.bets.push(b); slip = []; saveSlip(); saveSim(); render();
 }
 
 // ---- 紀錄備份：自動存成電腦裡的檔案（只有電腦版 Chrome、Edge 支援），也可手動匯出匯入 ----
@@ -376,8 +418,8 @@ const store = (mode, run) => new Promise((ok, no) => {
 
 function backupText() { // 比賽、結果、拿回 只是方便你打開檔案時看，匯入時不會用到
   const bets = sim.bets.map((b) => {
-    const g = gameOf(b.game), back = settle(b, g);
-    return { ...b, 比賽: g ? `${dayOf(g.time)} ${nameOf(g.away)}對${nameOf(g.home)}` : '', 結果: back === null ? '等待結果' : g.postponed ? '延期退回' : back > 0 ? '贏' : '輸', 拿回: back };
+    const back = settle(b, gameOf);
+    return { ...b, 比賽: betGames(b).map((g) => g ? `${dayOf(g.time)} ${nameOf(g.away)}對${nameOf(g.home)}` : '').join('、'), 結果: back === null ? '等待結果' : refunded(b) ? '延期退回' : back > 0 ? '贏' : '輸', 拿回: back };
   });
   return JSON.stringify({ type: 'nba-bets', version: 1, saved: new Date().toISOString(), budget: sim.budget, bets, injuries: hurt }, null, 2);
 }
@@ -387,8 +429,10 @@ function parseBackup(text) {
   const d = JSON.parse(text);
   if (d?.type !== 'nba-bets' || !Array.isArray(d.bets)) throw new Error('格式不符');
   const num = (v) => typeof v === 'number' && Number.isFinite(v);
-  const bets = d.bets.filter((b) => b && num(b.id) && num(b.game) && TEAMS[b.team] && num(b.odds) && b.odds > 1 && b.odds <= 50 && num(b.stake) && b.stake >= 100 && num(b.p) && b.p >= 0 && b.p <= 1)
-    .map(({ id, game, team, odds, stake, p, sure }) => ({ id, game, team, odds, stake, p, sure: sure === true }));
+  const okLeg = (x) => x && num(x.game) && TEAMS[x.team] && num(x.odds) && x.odds > 1 && x.odds <= 50 && num(x.p) && x.p >= 0 && x.p <= 1;
+  const leg = ({ game, team, odds, p, sure, min }) => ({ game, team, odds, p, sure: sure === true, ...([1, 2, 3].includes(min) ? { min } : {}) });
+  const bets = d.bets.filter((b) => b && num(b.id) && num(b.stake) && b.stake >= 100 && (b.legs === undefined ? okLeg(b) : Array.isArray(b.legs) && b.legs.length >= 2 && b.legs.length <= 8 && b.legs.every(okLeg)))
+    .map((b) => b.legs ? { id: b.id, stake: b.stake, legs: b.legs.map(leg) } : { id: b.id, stake: b.stake, ...leg(b) });
   const day = (t) => /^\d{4}-\d\d-\d\d$/.test(t) ? t : '', str = (t, n) => typeof t === 'string' ? t.slice(0, n) : '', opt = (v) => num(v) ? v : undefined;
   const all = Array.isArray(d.injuries) ? d.injuries : []; // 舊的存檔沒有傷兵名單
   const injuries = all.filter((x) => x && num(x.id) && TEAMS[x.team] && str(x.name, 30))
@@ -493,9 +537,9 @@ function backupBox() {
 }
 
 function simPage() {
-  const rows = sim.bets.map((b) => ({ ...b, g: gameOf(b.game), back: settle(b, gameOf(b.game)) })).sort((a, b) => (b.g?.time || '').localeCompare(a.g?.time || '') || b.id - a.id);
+  const rows = sim.bets.map((b) => { const legs = legsOf(b); return { ...b, g: firstGame(b), back: settle(b, gameOf), off: refunded(b), odds: product(legs.map((x) => x.odds)), p: product(legs.map((x) => x.p)), sure: legs.every((x) => x.sure) }; }).sort((a, b) => (b.g?.time || '').localeCompare(a.g?.time || '') || b.id - a.id);
   const total = (list) => {
-    const done = list.filter((b) => b.back !== null && !b.g.postponed), put = sum(done.map((b) => b.stake)), net = sum(done.map((b) => b.back)) - put;
+    const done = list.filter((b) => b.back !== null && !b.off), put = sum(done.map((b) => b.stake)), net = sum(done.map((b) => b.back)) - put;
     return { n: done.length, put, net, hit: done.filter((b) => b.back > 0).length, rate: put ? (put + net) / put : 0 };
   };
   const all = total(rows), color = (v) => v < 0 ? 'neg' : 'pos';
@@ -503,8 +547,11 @@ function simPage() {
   const line = (name, list) => { const t = total(list); return `<tr><th scope="row">${name}</th><td>${t.n}</td><td>${t.n ? pct(t.hit / t.n) : '—'}</td><td>${money(t.put)}</td><td class="${color(t.net)}">${t.n ? plus(t.net) : '—'}</td><td>${t.n ? pct(t.rate) : '—'}</td></tr>`; };
   const bet = (b) => {
     if (!b.g) return '';
-    const res = b.g.postponed ? '延期退回' : b.back === null ? '等待結果' : b.back > 0 ? '贏' : '輸', open = b.back === null && Date.now() < Date.parse(b.g.time);
-    return `<tr><th scope="row">${short(dayOf(b.g.time))}</th><td class="tl"><button class="plain" data-goto="${b.g.id}">${nameOf(b.g.away)}對${nameOf(b.g.home)}</button></td><td class="tl"><b>${nameOf(b.team)}</b>${b.sure ? '<span class="tag">有把握</span>' : ''}</td><td>${b.odds.toFixed(2)}</td><td>${money(b.stake)}</td><td>${res}</td><td class="${b.back === null ? '' : color(b.back - b.stake)}">${b.back === null ? (open ? `<button data-unbet="${b.id}">取消</button>` : '—') : plus(b.back - b.stake)}</td></tr>`;
+    const res = b.off ? '延期退回' : b.back === null ? '等待結果' : b.back > 0 ? '贏' : '輸', open = b.back === null && Date.now() < Date.parse(b.g.time);
+    const legs = legsOf(b).map((x) => ({ ...x, g: gameOf(x.game) })).filter((x) => x.g), each = (f) => legs.map((x) => `<div class="legrow">${f(x)}</div>`).join('');
+    const sign = (x) => !b.legs || (!x.g.final && !x.g.postponed) ? '' : x.g.postponed ? ' 延期' : x.team === (x.g.hs > x.g.as ? x.g.home : x.g.away) ? ' <span class="pos">✓</span>' : ' <span class="neg">✗</span>';
+    const kind = b.legs ? `${b.legs.length} 關` : b.min === 1 ? '單場' : '沒填';
+    return `<tr><th scope="row">${short(dayOf(b.g.time))}</th><td class="tl">${each((x) => `<button class="plain" data-goto="${x.g.id}">${nameOf(x.g.away)}對${nameOf(x.g.home)}</button>`)}</td><td class="tl">${each((x) => `<b>${nameOf(x.team)}</b>${x.sure ? '<span class="tag">有把握</span>' : ''}${b.legs ? ` <small>${x.odds.toFixed(2)}</small>` : ''}${sign(x)}`)}</td><td>${kind}</td><td>${b.odds.toFixed(2)}</td><td>${money(b.stake)}</td><td>${res}</td><td class="${b.back === null ? '' : color(b.back - b.stake)}">${b.back === null ? (open ? `<button data-unbet="${b.id}">取消</button>` : '—') : plus(b.back - b.stake)}</td></tr>`;
   };
   const note = !all.n ? '還沒有結算的紀錄。到賽程頁選一場還沒打的比賽，輸入運彩賠率就能開始。'
     : all.n < 30 ? `目前只有 ${all.n} 筆，輸贏多半是運氣。至少累積 30 筆再看，100 筆以上才比較可靠。`
@@ -513,12 +560,13 @@ function simPage() {
       <label class="stake" for="budget">每天預算 <input id="budget" type="number" inputmode="numeric" min="100" step="100" value="${sim.budget}"> 元</label></div>
     <div class="tiles">${tile('結算輸贏', all.n ? plus(all.net) + ' 元' : '—', '已結算的比賽', all.n ? color(all.net) : '')}${tile('回收率', all.n ? pct(all.rate) : '—', '100% 才保本')}${tile('猜對', all.n ? pct(all.hit / all.n) : '—', `${all.n} 筆中 ${all.hit} 筆`)}${tile('等待結果', rows.filter((b) => b.back === null && b.g).length + ' 筆', `共 ${money(sum(rows.filter((b) => b.back === null && b.g).map((b) => b.stake)))} 元`)}</div>
     <p class="note">${note}</p>
+    ${slip.length ? `<section><h2>還沒買的過關單</h2><div class="card pad">${slipBox()}</div></section>` : ''}
     ${rows.length ? `<section><h2>哪一種投法比較好</h2><div class="card scroll"><table class="wide sm"><thead><tr>${['投法', '筆數', '猜對', '投入', '輸贏', '回收率'].map((x) => `<th scope="col">${x}</th>`).join('')}</tr></thead><tbody>
-      ${line('有把握的比賽', rows.filter((b) => b.sure))}${line('其他比賽', rows.filter((b) => !b.sure))}${line('划算（勝率 × 賠率 ≥ 1）', rows.filter((b) => b.p * b.odds >= 1))}${line('不划算', rows.filter((b) => b.p * b.odds < 1))}</tbody></table></div></section>
-    <section><h2>全部紀錄</h2><div class="card scroll"><table class="wide sm"><thead><tr><th scope="col">日期</th><th scope="col" class="tl">比賽</th><th scope="col" class="tl">買的球隊</th>${['賠率', '金額', '結果', '輸贏'].map((x) => `<th scope="col">${x}</th>`).join('')}</tr></thead><tbody>${rows.map(bet).join('')}</tbody></table></div></section>
+      ${line('單場', rows.filter((b) => !b.legs && b.min === 1))}${line('過關（全對才贏）', rows.filter((b) => b.legs))}${rows.some((b) => !b.legs && b.min !== 1) ? line('沒填過關數（不確定能不能單買）', rows.filter((b) => !b.legs && b.min !== 1)) : ''}${line('有把握的比賽', rows.filter((b) => b.sure))}${line('其他比賽', rows.filter((b) => !b.sure))}${line('划算（勝率 × 賠率 ≥ 1）', rows.filter((b) => b.p * b.odds >= 1))}${line('不划算', rows.filter((b) => b.p * b.odds < 1))}</tbody></table></div></section>
+    <section><h2>全部紀錄</h2><div class="card scroll"><table class="wide sm"><thead><tr><th scope="col">日期</th><th scope="col" class="tl">比賽</th><th scope="col" class="tl">買的球隊</th>${['過關數', '賠率', '金額', '結果', '輸贏'].map((x) => `<th scope="col">${x}</th>`).join('')}</tr></thead><tbody>${rows.map(bet).join('')}</tbody></table></div></section>
     <div class="row left"><button id="wipe" data-wipe="1">清除全部紀錄</button></div>` : ''}
     <section><h2>紀錄備份（含傷兵名單）</h2><div class="card pad"><div id="backup" aria-live="polite">${backupBox()}</div><input id="bk-file" type="file" accept=".json,application/json" aria-label="選擇要匯入的紀錄檔" hidden></div></section>
-    <p class="foot">紀錄存在這個瀏覽器，換裝置時請用匯出和匯入搬過去。開賽後不能補下或取消，比賽打完後，下一次更新就會自動結算。未滿 18 歲不得購買運動彩券。</p>`;
+    <p class="foot">紀錄存在這個瀏覽器，換裝置時請用匯出和匯入搬過去。過關的每一場都要猜對才算贏，延期的那場賠率算 1。開賽後不能補下或取消，比賽打完後，下一次更新就會自動結算。未滿 18 歲不得購買運動彩券。</p>`;
 }
 
 function scoreboard() {
@@ -546,7 +594,7 @@ function detail(g) {
   const c = colorOf(g.home);
   const mid = g.final ? `${g.as} : ${g.hs}` : g.postponed ? '延期' : timeOf(g);
   let body = `<p class="note">${g.postponed ? '這場比賽延期，新的時間確定後會自動更新。' : '比賽結束後，比分會在下一次更新時出現。'}</p>`;
-  if (!g.postponed && !g.final) body = forecastBox(g) + hurtBox(g) + sheetBox(g) + betBox(g) + body;
+  if (!g.postponed && !g.final) body = forecastBox(g) + hurtBox(g) + sheetBox(g) + betBox(g) + slipBox() + body;
   if (g.final && [...g.aq, ...g.hq].every((x) => x != null)) {
     const n = Math.max(g.aq.length, g.hq.length);
     const names = Array.from({ length: n }, (_, i) => i < 4 ? `第${'一二三四'[i]}節` : n === 5 ? '延長' : `延長${i - 3}`);
@@ -742,6 +790,9 @@ app.addEventListener('click', (e) => {
   const d = b.dataset;
   if (d.plsort) { Object.assign(state.pl, { sort: d.plsort, more: 50 }); render(); return; }
   if (d.plmore) { state.pl.more += 50; render(); return; }
+  if (d.leg) { addLeg(gameOf(+b.closest('.bet').dataset.gameId), d.leg); return; }
+  if (d.unleg) { slip = slip.filter((x) => x.game !== +d.unleg); saveSlip(); render(); return; }
+  if (d.buyslip) { buySlip(); return; }
   if (d.buy) { buy(gameOf(+b.closest('.bet').dataset.gameId), d.buy); return; }
   if (d.unbet) { sim.bets = sim.bets.filter((x) => x.id !== +d.unbet); saveSim(); }
   if (b.type === 'submit' && b.form) return; // 由表單的 submit 處理
@@ -803,6 +854,7 @@ app.addEventListener('change', (e) => {
     t.files[0]?.text().then((text) => { backup.msg = merge(parseBackup(text)); }).catch(() => { backup.msg = '這個檔案不是模擬投注紀錄，沒有匯入。'; }).then(async () => { const m = backup.msg; await writing; backup.msg = m; render(); });
     return;
   }
+  if (t.dataset.need) { minLegs[+t.closest('.bet').dataset.gameId] = +t.value || undefined; render(); return; }
   if (t.closest('.sheet, .bet, .hform, .paste')) return;
   if (t.id === 'pl-q') return;
   if (t.closest('.plform')) Object.assign(state.pl, { team: document.getElementById('pl-team').value, sort: document.getElementById('pl-sort').value, all: document.getElementById('pl-all').checked, more: 50 });
