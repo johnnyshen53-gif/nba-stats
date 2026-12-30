@@ -194,3 +194,32 @@ export function settle(bet, game) {
   if (!game.final) return null;
   return bet.team === (game.hs > game.as ? game.home : game.away) ? bet.stake * bet.odds : 0;
 }
+
+// ---- 自動傷兵名單（BALLDONTLIE）和自己填的名單合併 ----
+// 比對名字時忽略重音符號、大小寫和 Jr.、III 這類字尾
+export const sameName = (a, b) => plain(a) === plain(b);
+const plain = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\b(jr|sr|ii|iii|iv)\b\.?/g, '').replace(/[^a-z]/g, '');
+export const TRADED = /^已交易/; // 傷勢寫「已交易」的是離隊紀錄，不跟自動名單比對
+export const feedKey = (f) => `${f.status}|${f.back}`;
+export const findFeed = (feed, x) => TRADED.test(x.reason || '') ? undefined : feed.find((f) => f.team === x.team && sameName(f.name, x.name)) || feed.find((f) => sameName(f.name, x.name));
+
+// 只有自動名單「有變動」時才改狀態和復出日，所以自己改過的內容會留到下一次有新消息
+// fed：上次套用的自動名單內容；gone：曾在自動名單、現在不在了（可能已復出，不扣分）
+export function syncHurt(hurt, feed, today) {
+  if (feed.length < 10) return { list: hurt, changed: false }; // 名單少得不合理，先不動
+  let changed = false;
+  const list = hurt.map((x) => {
+    const f = findFeed(feed, x);
+    if (!f) { if (!x.fed || x.gone) return x; changed = true; return { ...x, gone: true, updated: today }; }
+    const y = { ...x, updated: today };
+    if (f.team !== x.team) Object.assign(y, { team: f.team, gp: 0 }); // 換隊了，新球隊的成績裡沒有他
+    if (x.fed !== feedKey(f)) {
+      if (x.gone || (x.status === 'gtd' && f.status !== 'gtd' && !x.since)) y.since = today; // 復出後又受傷，或由存疑變成缺陣，重新算缺陣日
+      Object.assign(y, { status: f.status, back: f.back, fed: feedKey(f) });
+      delete y.gone;
+    } else if (x.gone) { y.since = today; delete y.gone; }
+    if (JSON.stringify(y) === JSON.stringify(x)) return x;
+    changed = true; return y;
+  });
+  return { list, changed };
+}
