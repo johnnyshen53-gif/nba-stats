@@ -1,5 +1,5 @@
 // 畫面：讀 data/games.json，依照「目前選了什麼」（state）重畫頁面
-import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, reflected, settle, sameName, feedKey, findFeed, syncHurt, TRADED } from './stats.js?v=17';
+import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, reflected, settle, sameName, feedKey, findFeed, syncHurt, TRADED } from './stats.js?v=18';
 
 const FAV = 'nba-favs';
 const app = document.getElementById('app');
@@ -106,7 +106,7 @@ function injuryHint(g, fixed) {
 
 function hurtBox(g) { // 賽程頁：這場預計缺陣的人
   const day = dayOf(g.time);
-  const more = (id) => { const a = others().filter((f) => f.team === id && outOn({ ...f, since: '' }, day)); return a.length ? `<small>另外缺陣（沒填數據，不扣分）：${a.map((f) => esc(f.name)).join('、')}</small>` : ''; };
+  const more = (id) => { const a = others().filter((f) => f.team === id && (f.game && !f.back ? f.status !== 'gtd' && day <= f.game : outOn({ ...f, since: '' }, day))); return a.length ? `<small>另外缺陣（沒填數據，不扣分）：${a.map((f) => esc(f.name)).join('、')}</small>` : ''; };
   const line = (id) => {
     const out = hurtFor(g, id), maybe = hurt.filter((x) => x.team === id && !x.gone && x.status !== 'season' && (x.status === 'gtd' || (x.back && day >= x.back)));
     return `<div><b>${nameOf(id)}</b><ul>${out.map((x) => `<li>${esc(x.name)}${x.reason ? `（${esc(x.reason)}）` : ''}，${backText(x)}</li>`).join('')}${maybe.map((x) => `<li>${esc(x.name)}${x.reason ? `（${esc(x.reason)}）` : ''}：${x.status === 'gtd' ? '出賽存疑' : '已到預計復出日，請確認'}</li>`).join('')}${out.length + maybe.length ? '' : '<li>沒有已填數據的傷兵</li>'}</ul>${more(id)}</div>`;
@@ -118,7 +118,7 @@ const stamp = (t) => new Date(t).toLocaleString('zh-TW', { timeZone: 'Asia/Taipe
 function othersBox() { // 自動名單裡還沒填數據的人，依球隊排好，收合起來
   const a = others();
   if (!a.length) return '';
-  const li = (f) => `<li><span><b>${esc(f.name)}</b>${f.part ? `（${esc(partText(f.part))}）` : ''}：${STATUS[f.status]}${f.status === 'season' ? '' : f.back ? `，預計 ${short(f.back)}` : ''}</span><button data-hadd="${+f.id}" aria-label="填寫${esc(f.name)}的資料">填資料</button></li>`;
+  const li = (f) => `<li><span><b>${esc(f.name)}</b>${f.part ? `（${esc(partText(f.part))}）` : ''}：${STATUS[f.status]}${f.status === 'season' ? '' : f.back ? `，預計 ${short(f.back)}` : f.game ? `（${short(f.game)} 的比賽）` : ''}</span><button data-hadd="${+f.id}" aria-label="填寫${esc(f.name)}的資料">填資料</button></li>`;
   return `<section><details class="card pad others"><summary>其他傷兵 ${a.length} 人（自動名單，沒填數據所以不扣分）</summary><div class="teams2">${IDS.filter((id) => a.some((f) => f.team === id)).map((id) => `<div><h3>${nameOf(id)}</h3><ul>${a.filter((f) => f.team === id).map(li).join('')}</ul></div>`).join('')}</div><p class="hint">覺得某人很重要，就按「填資料」加上 DPM 和分鐘。資料來源：BALLDONTLIE。</p></details></section>`;
 }
 
@@ -135,7 +135,7 @@ function injuryPage() {
       <td><button data-hedit="${x.id}" aria-label="編輯${esc(x.name)}">編輯</button> <button data-hdel="${x.id}" aria-label="移除${esc(x.name)}">移除</button></td></tr>`;
   };
   const list = [...hurt].sort((a, b) => IDS.indexOf(a.team) - IDS.indexOf(b.team) || (a.back || '9').localeCompare(b.back || '9'));
-  return `<div class="head"><div><h1>傷兵名單</h1><p>${info.injuries ? `自動更新：${stamp(info.injuries.updated)}。狀態和復出日會自動改，有填 DPM 和分鐘的球員才會扣分` : '輸入預計復出日，網站會算出會缺席幾場，並帶進評分表'}</p></div></div>
+  return `<div class="head"><div><h1>傷兵名單</h1><p>${info.injuries ? `自動更新：${stamp(info.injuries.updated)}。出賽狀態會自動改，復出日有新消息才改，有填 DPM 和分鐘的球員才會扣分` : '輸入預計復出日，網站會算出會缺席幾場，並帶進評分表'}</p></div></div>
     <section><h2>${editing ? '編輯球員' : '新增球員'}</h2><form id="hurt-form" class="card pad hform">
       <label>球隊<select id="h-team" name="team">${['東區', '西區'].map((c) => `<optgroup label="${c}">${IDS.filter((id) => TEAMS[id][1] === c).map((id) => `<option value="${id}" ${id === (e.team || state.favs[0]) ? 'selected' : ''}>${nameOf(id)}</option>`).join('')}</optgroup>`).join('')}</select></label>
       ${field('name', '球員', 'type="text" maxlength="30" required autocomplete="off"')}${field('reason', '傷勢（選填）', 'type="text" maxlength="40" placeholder="例如 膝蓋" autocomplete="off"')}
@@ -376,7 +376,7 @@ function parseBackup(text) {
   const day = (t) => /^\d{4}-\d\d-\d\d$/.test(t) ? t : '', str = (t, n) => typeof t === 'string' ? t.slice(0, n) : '', opt = (v) => num(v) ? v : undefined;
   const all = Array.isArray(d.injuries) ? d.injuries : []; // 舊的存檔沒有傷兵名單
   const injuries = all.filter((x) => x && num(x.id) && TEAMS[x.team] && str(x.name, 30))
-    .map((x) => ({ id: x.id, team: x.team, name: str(x.name, 30), reason: str(x.reason, 40), status: STATUS[x.status] ? x.status : 'out', since: day(x.since), back: day(x.back), ...(x.gone === true ? { gone: true } : {}), ...(typeof x.fed === 'string' ? { fed: x.fed.slice(0, 20) } : {}), note: str(x.note, 100), dpm: opt(x.dpm), min: opt(x.min), gp: opt(x.gp), updated: day(x.updated) || dayOf(Date.now()) }));
+    .map((x) => ({ id: x.id, team: x.team, name: str(x.name, 30), reason: str(x.reason, 40), status: STATUS[x.status] ? x.status : 'out', since: day(x.since), back: day(x.back), ...(x.gone === true ? { gone: true } : {}), ...(typeof x.fed === 'string' ? { fed: x.fed.slice(0, 40) } : {}), note: str(x.note, 100), dpm: opt(x.dpm), min: opt(x.min), gp: opt(x.gp), updated: day(x.updated) || dayOf(Date.now()) }));
   return { budget: num(d.budget) && d.budget >= 100 ? d.budget : 500, bets, injuries, skipped: d.bets.length - bets.length + all.length - injuries.length };
 }
 const extra = (file) => { const have = new Set(sim.bets.map((b) => b.id)); return file.bets.filter((b) => !have.has(b.id)); };
@@ -687,7 +687,7 @@ app.addEventListener('click', (e) => {
   if (d.hdel) { const x = hurt.find((y) => y.id === +d.hdel); if (!x || !confirm(`確定把 ${x.name} 移出名單嗎？`)) return; hurt = hurt.filter((y) => y !== x); if (editing === x.id) editing = null; saveHurt(); render(); return; }
   if (d.hread) { pasted = readPaste(document.getElementById('h-paste').value, document.getElementById('h-us').checked); render(); return; }
   if (d.himport) { importPaste(); return; }
-  if (d.hadd) { const f = feed().find((y) => y.id === +d.hadd); editing = null; draft = { ...f, reason: partText(f.part), since: '' }; delete draft.id; render(); document.getElementById('h-dpm').focus(); return; }
+  if (d.hadd) { const f = feed().find((y) => y.id === +d.hadd); editing = null; draft = { ...f, reason: partText(f.part), since: '', back: f.back || (f.game && f.status === 'out' ? shift(f.game, 1) : '') }; delete draft.id; render(); document.getElementById('h-dpm').focus(); return; }
   if (d.hedit || d.hcancel) { draft = null; editing = d.hedit ? +d.hedit : null; render(); document.getElementById('h-name').focus(); return; }
   if (d.backup) { backupAction(d.backup); return; }
   if (d.wipe) { if (!confirm(`確定清除全部模擬投注紀錄嗎？${backup.state === 'on' ? '檔案裡的投注紀錄也會一起清空，傷兵名單不受影響。' : ''}清除後無法復原，想保留請先匯出。`)) return; sim.bets = []; saveSim(); }

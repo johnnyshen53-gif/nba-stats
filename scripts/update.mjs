@@ -60,20 +60,25 @@ async function fetchInjuries() {
 // 把「Jan 2」這種美國日期換成台灣日期（加 1 天）。7～12 月算球季開始那年，其餘算隔年
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 function backDay(text, season) {
+  const iso = String(text || '').match(/(\d{4})-(\d\d)-(\d\d)/);
+  if (iso) return Date.UTC(+iso[1], iso[2] - 1, +iso[3] + 1);
   const m = String(text || '').match(/([A-Za-z]{3})[a-z]*\.? (\d{1,2})/), i = m ? MONTHS.indexOf(m[1].toLowerCase()) : -1;
   return i < 0 ? null : Date.UTC(i >= 6 ? season : season + 1, i, +m[2] + 1);
 }
 
+// 說明文字裡的受傷部位；真實資料是官方傷兵報告，會附上是哪一場比賽，例如 (2026-12-30, HOU@GSW)
+const BODY = /achilles|adductor|ankle|back|calf|concussion|elbow|eye|face|finger|foot|groin|hamstring|hand|heel|hip|illness|knee|leg|neck|nose|oblique|personal|quad|rest\b|rib|shin|shoulder|suspension|thigh|thumb|tibia|toe|wrist|abdom\w*/i;
 function tidyInjuries(raw, season, teamOf) {
   const list = [], words = {};
   for (const x of raw) {
-    const p = x.player || {}, team = teamOf.get(p.team_id), says = String(x.status || ''), text = String(x.description || '');
+    const p = x.player || {}, team = teamOf.get(p.team_id), says = String(x.status || ''), text = String(x.description || '').replace(/^\s*injury\/illness\s*-?\s*/i, '');
     words[says] = (words[says] || 0) + 1;
     if (!team || !p.id) continue;
     let back = backDay(x.return_date, season), status = /season/i.test(says) ? 'season' : /^(out|susp)/i.test(says) ? 'out' : 'gtd';
+    const game = backDay(text.match(/\d{4}-\d\d-\d\d/)?.[0], season); // 這個狀態說的是哪一場（台灣日期）
     if (back && back < now - 45 * 864e5) status = 'season'; // 例如 12 月時寫 10/1，表示要等下一季
     list.push({ id: p.id, team, name: `${p.first_name} ${p.last_name}`.trim(), status, back: back && status !== 'season' ? new Date(back).toISOString().slice(0, 10) : '',
-      part: /^susp/i.test(says) ? 'suspension' : (text.match(/\(([^)]{2,30})\)/)?.[1] || '') }); // 只留受傷部位，不轉載整段新聞
+      game: game ? new Date(game).toISOString().slice(0, 10) : '', part: /^susp/i.test(says) ? 'suspension' : (text.match(BODY)?.[0] || '').toLowerCase() }); // 只留受傷部位，不轉載整段說明
   }
   console.log(`傷兵：${list.length} 人，狀態：${JSON.stringify(words)}`);
   return list;
@@ -117,7 +122,7 @@ if (old?.season === season && list.length < old.games.length * 0.9) throw new Er
 
 // 名單是空的或暫時失敗就沿用上一次的；方案不含傷兵就不放
 const hurt = rawInjuries ? tidyInjuries(rawInjuries, season, teamOf) : [];
-const injuries = hurt.length ? { updated: now.toISOString(), list: hurt } : rawInjuries === null ? undefined : old?.injuries;
+const injuries = hurt.length ? { updated: now.toISOString(), sample: [...rawInjuries.filter((x) => x.return_date).slice(0, 3), ...rawInjuries.filter((x) => !/\d{4}-\d\d-\d\d/.test(x.description)).slice(0, 3), ...rawInjuries.slice(0, 3)].map((x) => [x.status, x.return_date, String(x.description || '').slice(0, 120)]), list: hurt } : rawInjuries === null ? undefined : old?.injuries;
 
 await mkdir(new URL('../data/', import.meta.url), { recursive: true });
 const tmp = new URL('../data/games.tmp', import.meta.url);
