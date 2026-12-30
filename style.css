@@ -269,3 +269,6 @@ tbody .team { display: inline-flex; align-items: center; min-height: 43px; }
 .legrow { display: flex; align-items: center; gap: 6px; min-height: 36px; }
 @media (max-width: 600px) { .plform { grid-template-columns: 1fr 1fr; } .plform label:first-child, .plform .check { grid-column: 1 / -1; } }
 .view { margin-top: 16px; }
+.fresh { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 8px; }
+.btn { display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border: 1px solid #B8C5DA; border-radius: 6px; background: #fff; color: var(--ink, #0F172A); font-weight: 500; text-decoration: none; }
+.btn:hover { border-color: var(--blue); }
