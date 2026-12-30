@@ -1,4 +1,4 @@
-{"updated":"2026-12-30T06:14:03.619Z","season":2026,"injuries":{"updated":"2026-12-30T06:14:03.619Z","list":[
+{"updated":"2026-12-30T06:43:50.554Z","season":2026,"injuries":{"updated":"2026-12-30T06:43:50.554Z","list":[
 {"id":1091477603,"team":"ATL","name":"Henri Veesaar","status":"season","back":"","game":"","part":"nose"},
 {"id":56677806,"team":"ATL","name":"Mouhamed Gueye","status":"out","back":"2027-01-12","game":"","part":"eye"},
 {"id":1057263194,"team":"CHA","name":"Kon Knueppel","status":"out","back":"2027-01-08","game":"","part":"hamstring"},
@@ -79,7 +79,7 @@
 {"id":349,"team":"UTA","name":"Jusuf Nurkic","status":"out","back":"2027-01-02","game":"2026-12-31","part":"foot"},
 {"id":56677851,"team":"MIN","name":"Jaylen Clark","status":"gtd","back":"2027-01-01","game":"","part":"hamstring"},
 {"id":265,"team":"MIL","name":"Kyle Kuzma","status":"gtd","back":"2027-01-01","game":"","part":"oblique"},
-{"id":1091349831,"team":"LAL","name":"Cameron Carr","status":"out","back":"2027-01-01","game":"","part":"hip"},
+{"id":1091349831,"team":"LAL","name":"Cameron Carr","status":"gtd","back":"2027-01-01","game":"","part":"hip"},
 {"id":101,"team":"DET","name":"John Collins","status":"out","back":"2027-01-06","game":"2026-12-31","part":"ankle"},
 {"id":1057279594,"team":"WAS","name":"Will Riley","status":"gtd","back":"2026-12-31","game":"2026-12-31","part":""},
 {"id":1028267166,"team":"DET","name":"Tolu Smith","status":"gtd","back":"2026-12-31","game":"2026-12-31","part":"knee"},
@@ -89,7 +89,7 @@
 {"id":247,"team":"DEN","name":"Derrick Jones Jr.","status":"gtd","back":"2027-01-01","game":"","part":"groin"},
 {"id":38017712,"team":"MIL","name":"Ryan Rollins","status":"gtd","back":"2027-01-01","game":"","part":"back"},
 {"id":70,"team":"PHI","name":"Jaylen Brown","status":"gtd","back":"2026-12-31","game":"","part":"hamstring"},
-{"id":38017695,"team":"HOU","name":"Tari Eason","status":"out","back":"2026-12-31","game":"","part":"thigh"},
+{"id":38017695,"team":"HOU","name":"Tari Eason","status":"gtd","back":"2026-12-31","game":"","part":"thigh"},
 {"id":1091476372,"team":"DET","name":"Ugonna Onyenso","status":"out","back":"","game":"2026-12-31","part":""},
 {"id":3547256,"team":"NOP","name":"Saddiq Bey","status":"gtd","back":"2026-12-31","game":"2026-12-31","part":"illness"},
 {"id":1094002723,"team":"NOP","name":"Malik Dia","status":"out","back":"","game":"2026-12-31","part":""},
