@@ -1,5 +1,5 @@
 // 畫面：讀 data/games.json，依照「目前選了什麼」（state）重畫頁面
-import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, projectSeason, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, reflected, settle, legsOf, slipNeed, sameName, feedKey, findFeed, syncHurt, TRADED, fillHurt, playerFinder, estimateDpm } from './stats.js?v=24';
+import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, projectSeason, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, reflected, settle, legsOf, slipNeed, sameName, feedKey, findFeed, syncHurt, TRADED, fillHurt, playerFinder, estimateDpm } from './stats.js?v=25';
 
 const FAV = 'nba-favs';
 const app = document.getElementById('app');
@@ -113,8 +113,12 @@ const backText = (x) => x.status === 'season' ? '本季報銷' : x.back ? `預�
 
 const bigNames = (g, id) => { const a = hurtFor(g, id).map((x) => [x, lossOf(x).left]).filter(([, v]) => v >= 0.3).sort((p, q) => q[1] - p[1]).slice(0, 4); return a.length ? `（影響較大：${a.map(([x]) => esc(x.name)).join('、')}）` : ''; };
 function injuryHint(g, fixed) {
-  const list = [g.away, g.home].filter((id) => hurtFor(g, id).length);
-  return list.length ? `自動（傷兵頁）：${list.map((id) => `${nameOf(id)}缺 ${hurtFor(g, id).length} 人${bigNames(g, id)}，約再少 ${teamLoss(g, id).toFixed(1)} 分`).join('；')}` : fixed;
+  const list = [g.away, g.home].filter((id) => hurtFor(g, id).length), own = sheet.games[g.id]?.injury, auto = autoOf(g).injury;
+  // 出賽存疑的主力不計分，但要講清楚，才不會以為漏算
+  const maybe = roster().filter((x) => (x.team === g.away || x.team === g.home) && !x.gone && x.status === 'gtd' && (!x.since || dayOf(g.time) >= x.since) && lossOf(x).full >= 1).sort((a, b) => lossOf(b).full - lossOf(a).full).slice(0, 5);
+  return (own !== undefined ? `<b class="neg">目前用你手動填的 ${own.toFixed(1)} 比 ${(10 - own).toFixed(1)}</b>，自動分數是 ${auto.toFixed(1)} 比 ${(10 - auto).toFixed(1)}。 <button data-autoinj="${g.id}">改回自動分數</button><br>` : '')
+    + (list.length ? `自動（傷兵頁）：${list.map((id) => `${nameOf(id)}缺 ${hurtFor(g, id).length} 人${bigNames(g, id)}，約再少 ${teamLoss(g, id).toFixed(1)} 分`).join('；')}。` : fixed)
+    + (maybe.length ? `<br>出賽存疑、還沒扣分：${maybe.map((x) => `${esc(x.name)}（${nameOf(x.team)}）`).join('、')}` : '');
 }
 
 function hurtBox(g) { // 賽程頁：這場預計缺陣的人
@@ -235,11 +239,12 @@ function outsBox(g) {
 }
 const outsSum = (g, L) => outsOf(g).length ? `缺陣影響：${nameOf(g.away)}每場約少 <b>${L[0].toFixed(1)}</b> 分，${nameOf(g.home)}約少 <b>${L[1].toFixed(1)}</b> 分` : '';
 
+const complete = (o) => Number.isFinite(o.dpm) && Number.isFinite(o.min);
 // 缺陣名單有變動時，重新算傷兵分數並移動滑桿
 function applyOuts(g) {
   const mine = (sheet.games[g.id] ??= {}), outs = mine.outs || [];
   const L = [g.away, g.home].map((id) => manualLoss(g, id));
-  if (outs.length) mine.injury = Math.round(injuryScore(...L) * 10) / 10; else { delete mine.injury; delete mine.outs; }
+  if (outs.some(complete)) mine.injury = Math.round(injuryScore(...L) * 10) / 10; else { delete mine.injury; if (!outs.length) delete mine.outs; } // 還沒選球員時維持自動分數
   document.getElementById('s-injury').value = 10 - (mine.injury ?? autoOf(g).injury);
   document.getElementById('outs-sum').innerHTML = outsSum(g, L);
 }
@@ -269,7 +274,7 @@ function sheetBox(g) {
   const two = (a) => `<span class="num">${a.toFixed(1)}</span><span class="num r">${(10 - a).toFixed(1)}</span>`;
   const auto = (key, name, w, hint) => `<div class="srow"><div class="sname">${name}　<small>${percent(w)}</small></div><div class="spair" data-pair="${key}">${two(s.parts[key])}</div><small class="shint">${hint}</small></div>`;
   const slide = ([key, name, fixed]) => { const hint = key === 'rest' ? restText(g) : key === 'injury' ? injuryHint(g, fixed) : key === 'court' ? `自動：${nameOf(g.away)}客場 ${wl(stats[g.away].awayRec)}，${nameOf(g.home)}主場 ${wl(stats[g.home].homeRec)}` : fixed; return `<div class="srow"><label class="sname" for="s-${key}">${name}　<small>${percent(WEIGHTS[key === 'court' ? 'home' : key])}</small></label>
-    <div class="spair" data-pair="${key}">${two(v[key])}</div><input id="s-${key}" type="range" min="0" max="10" step="${key === 'rest' ? 0.5 : 0.1}" value="${10 - v[key]}" data-slide="${key}" aria-label="${name}，往右偏向${nameOf(g.home)}"><small class="shint">${hint}</small>${key === 'injury' ? `<details ${outsOf(g).length ? 'open' : ''}><summary>用傷兵換算器自動計算</summary><div id="outs">${outsBox(g)}</div>
+    <div class="spair" data-pair="${key}">${two(v[key])}</div><input id="s-${key}" type="range" min="0" max="10" step="${key === 'rest' ? 0.5 : 0.1}" value="${10 - v[key]}" data-slide="${key}" aria-label="${name}，往右偏向${nameOf(g.home)}"><small class="shint" ${key === 'injury' ? 'id="inj-hint"' : ''}>${hint}</small>${key === 'injury' ? `<details ${outsOf(g).length ? 'open' : ''}><summary>用傷兵換算器自動計算</summary><div id="outs">${outsBox(g)}</div>
       <p class="hint">選單只列出該隊在傷兵名單裡的球員，選了會帶入 DPM 和分鐘。填了這裡，就會取代傷兵頁的自動分數。DPM 和上場分鐘可到 ${DATABALLR('stats', 'Databallr 球員數據')}查。只填最近才缺陣的球員；已經休息很久的，球隊近況早就反映了，再填會重複扣分。</p></details>` : ''}</div>`; };
   const cell = (id, f) => `<input type="number" inputmode="decimal" min="0" max="100" step="0.1" id="q-${id}-${f.key}" data-team="${id}" data-factor="${f.key}" value="${sheet.teams[id]?.[f.key] ?? ''}" aria-label="${nameOf(id)}${f.name}">`;
   const rate = ([hit, n]) => n ? pct(hit / n) : '累積中';
@@ -311,6 +316,7 @@ function sheetRefresh(g, box) {
   saveSheet();
   const { v, s } = sheetNow(g), now = { ...s.parts, ...v };
   document.getElementById('sheet-out').innerHTML = sheetResult(g);
+  document.getElementById('inj-hint').innerHTML = injuryHint(g, SLIDERS.find(([key]) => key === 'injury')[2]);
   for (const el of box.querySelectorAll('[data-pair]')) { const a = now[el.dataset.pair]; el.children[0].textContent = a.toFixed(1); el.children[1].textContent = (10 - a).toFixed(1); }
 }
 
@@ -873,6 +879,7 @@ app.addEventListener('click', (e) => {
   if (d.day) Object.assign(state, { day: d.day, game: null });
   if (d.game) state.game = +d.game;
   if (d.star) setFavs(isFav(d.star) ? state.favs.filter((x) => x !== d.star) : [...state.favs, d.star]);
+  if (d.autoinj) { const mine = sheet.games[d.autoinj]; if (mine) { delete mine.injury; delete mine.outs; } saveSheet(); render(); document.getElementById('s-injury')?.focus(); return; }
   if (d.reset) { delete sheet.games[d.reset]; saveSheet(); }
   if (d.goto) { const g = games.find((x) => x.id === +d.goto); Object.assign(state, { day: dayOf(g.time), game: g.id, open: false }); location.hash = '#games'; return; }
   if (d.conf) state.conf = d.conf;
@@ -932,6 +939,7 @@ try {
   info.latest = last ? dayOf(last.time) : dayOf(Date.now());
   state.day = info.latest;
   finder = playerFinder(players()); guess = estimateDpm(players(), games);
+  for (const x of Object.values(sheet.games)) if (x.outs && !x.outs.some(complete)) { delete x.outs; delete x.injury; } // 舊版留下的空白列會蓋掉自動分數
   const synced = syncHurt(hurt, feed(), dayOf(Date.now()));
   const filled = fillHurt(synced.list, players(), games);
   if (synced.changed || filled.changed) { hurt = filled.list; try { localStorage.setItem(HURT, JSON.stringify(hurt)); } catch {} }
