@@ -1,5 +1,5 @@
 // 畫面：讀 data/games.json，依照「目前選了什麼」（state）重畫頁面
-import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, projectSeason, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, reflected, settle, legsOf, slipNeed, sameName, feedKey, findFeed, syncHurt, TRADED, fillHurt, playerFinder, estimateDpm } from './stats.js?v=27';
+import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, projectSeason, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, reflected, settle, legsOf, slipNeed, sameName, feedKey, findFeed, syncHurt, TRADED, fillHurt, playerFinder, estimateDpm } from './stats.js?v=29';
 
 const FAV = 'nba-favs';
 const app = document.getElementById('app');
@@ -674,16 +674,13 @@ function gamesPage() {
       <span class="${aw ? 'win' : ''}">${nameOf(g.away)}</span><span class="num ${aw ? 'win' : ''}">${g.final ? g.as : right}</span>
       <span class="${hw ? 'win' : ''}">${nameOf(g.home)}<i style="background:${colorOf(g.home)}">主場</i></span><span class="num ${hw ? 'win' : ''}">${g.final ? g.hs : f ? `<small>${f.toss ? '五五波' : `${nameOf(f.pick)} ${f.top}%`}</small>` : ''}</span>${mark(g)}</button>`;
   };
-  const top = (conf) => `<table><thead><tr><th scope="col">${conf}</th><th scope="col">勝</th><th scope="col">敗</th><th scope="col">勝率</th></tr></thead><tbody>
-    ${standings(stats, conf).slice(0, 5).map((t) => `<tr class="${isFav(t.id) ? 'hl' : ''}"><th scope="row"><span class="rank">${t.rank}</span>${teamLink(t.id)}</th><td>${t.w}</td><td>${t.l}</td><td>${pct(t.pct)}</td></tr>`).join('')}</tbody></table>`;
   return `<div class="head"><div><h1>${+day.slice(5, 7)} 月 ${+day.slice(8)} 日（${week(day)}）比賽</h1>
       <p>每天早上 7 點到下午 4 點，約每半小時更新一次。時間皆為台灣時間</p>
       <p class="fresh"><span>資料更新：<b>${info.updated ? `${short(dayOf(info.updated))} ${clock(info.updated)}` : '還沒有'}</b></span><a class="btn" href="${RUN}" target="_blank" rel="noopener" title="會開啟 GitHub，再按 Run workflow；只有站長的帳號可以執行">手動更新（站長用）</a></p></div>
       <div class="days"><button id="prev" data-day="${shift(day, -1)}">前一天</button><input id="date" type="date" aria-label="選擇日期" value="${day}"><button id="next" data-day="${shift(day, 1)}">後一天</button><button id="latest" class="on" data-day="${info.latest}">最新結果</button></div></div>
     ${mine()}
     ${cur ? `<section class="games" aria-label="比賽"><div class="list">${list.map(item).join('')}</div>${detail(cur)}</section>` : '<p class="note">這一天沒有比賽，可以按「前一天」或「後一天」看看。</p>'}
-    ${scoreboard()}
-    <section><div class="head"><h2>分區前五名</h2><a href="#teams">看完整排名</a></div><div class="two">${top('東區')}${top('西區')}</div></section>`;
+    ${scoreboard()}`;
 }
 
 let future = null; // 賽季末預估要算一下，第一次看到時才算，之後沿用
