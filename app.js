@@ -619,9 +619,48 @@ function detail(g) {
     const f = forecast(g);
     if (f) body += `<p class="hint">賽前預測：${nameOf(f.pick)} ${f.top}%${f.toss ? '（五五波）' : ''}，${guessed(g, f) ? '猜對' : '猜錯'}</p>`;
   } else if (g.final) body = '<p class="note">這場比賽沒有提供各節得分。</p>';
-  return `<div class="card detail"><div class="score" style="background:${c}">
+  return `<div class="detail"><div class="card"><div class="score" style="background:${c}">
       <div><small>客隊　${rec(g.away)}</small><strong>${nameOf(g.away)}</strong></div><div class="big">${mid}</div><div class="r"><small>主隊　${rec(g.home)}</small><strong>${nameOf(g.home)}</strong></div>
-    </div><div class="body">${body}</div></div>`;
+    </div><div class="body">${body}</div></div>${boxCard(g)}</div>`;
+}
+
+// ---- 單場球員數據：每天一個小檔，看到那天的比賽才下載 ----
+const boxDays = {}; // 日期 → 'wait' 下載中、'none' 還沒有、'fail' 網路失敗，或那天的數據
+async function loadBox(day) {
+  boxDays[day] = 'wait';
+  try {
+    const res = await fetch(`data/box/${day}.json`, { cache: 'no-cache' });
+    boxDays[day] = res.ok ? await res.json() : res.status === 404 ? 'none' : 'fail';
+  } catch { boxDays[day] = 'fail'; }
+  showBox();
+}
+function showBox() { // 只重畫這一塊，其他正在輸入的東西不會被清掉
+  const el = document.getElementById('box'), g = el && gameOf(+el.dataset.gameId);
+  if (g) el.innerHTML = boxInner(g);
+}
+const clockOf = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+function boxInner(g) {
+  const day = dayOf(g.time), data = boxDays[day], box = data?.[g.id];
+  const teams = [g.away, g.home], id = state.box?.game === g.id ? state.box.team : [g.home, g.away].find(isFav) || g.home; // 喜好球隊最優先，沒有（或兩隊都是）就先看主隊；按過按鈕只影響這一場
+  const pick = teams.map((t) => `<button id="box-${t}" data-box="${t}" aria-pressed="${t === id}" class="${t === id ? 'on' : ''}">${nameOf(t)}</button>`).join('');
+  const head = `<div class="boxhead"><h3>球員數據</h3><div class="days" role="group" aria-label="選擇球隊">${pick}</div></div>`;
+  if (data === undefined || data === 'wait') return `${head}<p class="hint boxmsg">球員數據讀取中…</p>`;
+  if (data === 'fail') return `${head}<p class="boxmsg"><span class="hint">球員數據讀取失敗，請檢查網路。</span> <button data-boxretry="${day}">再試一次</button></p>`;
+  if (!box?.[id]?.length) return `${head}<p class="hint boxmsg">這場的球員數據還沒有整理好，會在之後的更新補上。</p>`;
+  return `${head}${boxTable(box[id], id)}`;
+}
+function boxTable(rows, id) { // 欄位順序和 update.mjs 的 LINE 一致
+  const names = ['時間', '得分', '籃板', '助攻', '抄截', '阻攻', '失誤', '投籃', '三分', '罰球', '正負值'];
+  const row = ([name, sec, pts, reb, ast, stl, blk, tov, fgm, fga, m3, a3, ftm, fta, pm]) => `<tr><th scope="row">${esc(name)}</th><td>${clockOf(sec)}</td><td><b>${pts}</b></td>
+    ${[reb, ast, stl, blk, tov, `${fgm}-${fga}`, `${m3}-${a3}`, `${ftm}-${fta}`].map((v) => `<td>${v}</td>`).join('')}<td class="${pm > 0 ? 'pos' : pm < 0 ? 'neg' : ''}">${pm > 0 ? '+' : pm < 0 ? '−' : ''}${Math.abs(pm)}</td></tr>`;
+  return `<div class="scroll" tabindex="0" role="region" aria-label="${nameOf(id)}球員數據"><table class="pl boxt"><thead><tr><th scope="col">球員</th>${names.map((x) => `<th scope="col">${x}</th>`).join('')}</tr></thead><tbody>${rows.map(row).join('')}</tbody></table></div>
+    <p class="hint boxmsg">依上場時間排序。投籃、三分、罰球是「投進-出手」；正負值是他在場時球隊贏或輸幾分。手機可以左右滑動表格看其他欄位。</p>`;
+}
+function boxCard(g) {
+  if (!g.final) return '';
+  const day = dayOf(g.time);
+  if (boxDays[day] === undefined) loadBox(day);
+  return `<div id="box" class="card boxcard" data-game-id="${g.id}">${boxInner(g)}</div>`;
 }
 
 function gamesPage() {
@@ -881,6 +920,8 @@ app.addEventListener('click', (e) => {
   if (d.act === 'open') { state.open = !state.open; if (!state.open) { render(); document.getElementById('favs').focus(); return; } }
   if (d.act === 'clear') setFavs([]);
   if (d.day) Object.assign(state, { day: d.day, game: null });
+  if (d.box) { state.box = { game: +b.closest('#box').dataset.gameId, team: d.box }; showBox(); document.getElementById(`box-${d.box}`)?.focus({ preventScroll: true }); return; }
+  if (d.boxretry) { loadBox(d.boxretry); showBox(); return; }
   if (d.game) state.game = +d.game;
   if (d.star) setFavs(isFav(d.star) ? state.favs.filter((x) => x !== d.star) : [...state.favs, d.star]);
   if (d.autoinj) { const mine = sheet.games[d.autoinj]; if (mine) { delete mine.injury; delete mine.outs; } saveSheet(); render(); document.getElementById('s-injury')?.focus(); return; }
