@@ -182,10 +182,22 @@ function saveInjury(form) {
   saveHurt(); render(); document.getElementById('h-name').focus();
 }
 
+// 換算器每一列：{ team, pid 傷兵名單裡的編號（'other' 表示自己輸入）, name, dpm, min }
+const linked = (o) => hurt.find((x) => x.id === o.pid && x.team === o.team);
+// 從名單挑的球員會扣掉球隊成績已反映的部分；自己輸入的照原本數字算
+const manualLoss = (g, id) => sum(outsOf(g).filter((o) => o.team === id).map((o) => { const x = linked(o); return x ? lossOf({ ...x, dpm: o.dpm, min: o.min }).left : outLoss([o], id); }));
+const rowOf = (x) => ({ team: x.team, pid: x.id, name: x.name, dpm: x.dpm, min: x.min });
+
+function playerPick(g, o, i) {
+  const list = hurt.filter((x) => x.team === o.team), taken = outsOf(g).filter((y) => y !== o).map((y) => y.pid), own = o.pid === 'other' || (!linked(o) && !!o.name) || !list.length;
+  const input = own ? `<input id="o-${i}-name" data-out="${i}" data-key="name" type="text" maxlength="30" placeholder="球員名字（選填）" aria-label="球員名字" value="${esc(o.name ?? '')}">` : '';
+  return `<div class="outname">${list.length ? `<label>球員<select id="o-${i}-pid" data-out="${i}" data-key="pid"><option value="">請選擇球員</option>${list.map((x) => `<option value="${x.id}" ${x.id === o.pid ? 'selected' : ''} ${taken.includes(x.id) ? 'disabled' : ''}>${esc(x.name)}（${STATUS[x.status] || STATUS.out}）</option>`).join('')}<option value="other" ${own ? 'selected' : ''}>其他球員，自己輸入</option></select></label>` : '<span class="olabel">球員（傷兵名單沒有這隊的人）</span>'}${input}</div>`;
+}
+
 function outsBox(g) {
-  const outs = outsOf(g), L = [g.away, g.home].map((id) => outLoss(outs, id));
+  const outs = outsOf(g), L = [g.away, g.home].map((id) => manualLoss(g, id));
   const field = (o, i, key, label, attrs) => `<label>${label}<input id="o-${i}-${key}" data-out="${i}" data-key="${key}" ${attrs} value="${esc(o[key] ?? '')}"></label>`;
-  return `${outs.map((o, i) => `<div class="out"><b>${nameOf(o.team)}</b>${field(o, i, 'name', '球員（選填）', 'type="text" maxlength="30"')}${field(o, i, 'dpm', 'DPM', 'type="number" min="-15" max="15" step="0.1"')}${field(o, i, 'min', '平均分鐘', 'type="number" min="0" max="48" step="0.1"')}
+  return `${outs.map((o, i) => `<div class="out"><b>${nameOf(o.team)}</b>${playerPick(g, o, i)}${field(o, i, 'dpm', 'DPM', 'type="number" min="-15" max="15" step="0.1"')}${field(o, i, 'min', '平均分鐘', 'type="number" min="0" max="48" step="0.1"')}
       <button data-delout="${i}" aria-label="移除第 ${i + 1} 名">移除</button></div>`).join('')}
     <div class="row left"><button id="add-away" data-addout="${g.away}">加${nameOf(g.away)}缺陣球員</button><button id="add-home" data-addout="${g.home}">加${nameOf(g.home)}缺陣球員</button></div>
     <p id="outs-sum" aria-live="polite">${outsSum(g, L)}</p>`;
@@ -195,7 +207,7 @@ const outsSum = (g, L) => outsOf(g).length ? `缺陣影響：${nameOf(g.away)}�
 // 缺陣名單有變動時，重新算傷兵分數並移動滑桿
 function applyOuts(g) {
   const mine = (sheet.games[g.id] ??= {}), outs = mine.outs || [];
-  const L = [g.away, g.home].map((id) => outLoss(outs, id));
+  const L = [g.away, g.home].map((id) => manualLoss(g, id));
   if (outs.length) mine.injury = Math.round(injuryScore(...L) * 10) / 10; else { delete mine.injury; delete mine.outs; }
   document.getElementById('s-injury').value = 10 - (mine.injury ?? autoOf(g).injury);
   document.getElementById('outs-sum').innerHTML = outsSum(g, L);
@@ -224,7 +236,7 @@ function sheetBox(g) {
   const auto = (key, name, w, hint) => `<div class="srow"><div class="sname">${name}　<small>${percent(w)}</small></div><div class="spair" data-pair="${key}">${two(s.parts[key])}</div><small class="shint">${hint}</small></div>`;
   const slide = ([key, name, fixed]) => { const hint = key === 'rest' ? restText(g) : key === 'injury' ? injuryHint(g, fixed) : key === 'court' ? `自動：${nameOf(g.away)}客場 ${wl(stats[g.away].awayRec)}，${nameOf(g.home)}主場 ${wl(stats[g.home].homeRec)}` : fixed; return `<div class="srow"><label class="sname" for="s-${key}">${name}　<small>${percent(WEIGHTS[key === 'court' ? 'home' : key])}</small></label>
     <div class="spair" data-pair="${key}">${two(v[key])}</div><input id="s-${key}" type="range" min="0" max="10" step="${key === 'rest' ? 0.5 : 0.1}" value="${10 - v[key]}" data-slide="${key}" aria-label="${name}，往右偏向${nameOf(g.home)}"><small class="shint">${hint}</small>${key === 'injury' ? `<details ${outsOf(g).length ? 'open' : ''}><summary>用傷兵換算器自動計算</summary><div id="outs">${outsBox(g)}</div>
-      <p class="hint">填了這裡，就會取代傷兵頁的自動分數。DPM 和上場分鐘可到 ${DATABALLR('stats', 'Databallr 球員數據')}查。只填最近才缺陣的球員；已經休息很久的，球隊近況早就反映了，再填會重複扣分。</p></details>` : ''}</div>`; };
+      <p class="hint">選單只列出該隊在傷兵名單裡的球員，選了會帶入 DPM 和分鐘。填了這裡，就會取代傷兵頁的自動分數。DPM 和上場分鐘可到 ${DATABALLR('stats', 'Databallr 球員數據')}查。只填最近才缺陣的球員；已經休息很久的，球隊近況早就反映了，再填會重複扣分。</p></details>` : ''}</div>`; };
   const cell = (id, f) => `<input type="number" inputmode="decimal" min="0" max="100" step="0.1" id="q-${id}-${f.key}" data-team="${id}" data-factor="${f.key}" value="${sheet.teams[id]?.[f.key] ?? ''}" aria-label="${nameOf(id)}${f.name}">`;
   const rate = ([hit, n]) => n ? pct(hit / n) : '累積中';
   return `<div class="sheet" data-game-id="${g.id}"><h3>賽前評分表</h3><div id="sheet-out" aria-live="polite">${sheetResult(g)}</div>
@@ -243,7 +255,13 @@ function sheetInput(t) {
   const box = t.closest('.sheet'), g = games.find((x) => x.id === +box.dataset.gameId);
   if (t.dataset.out) {
     const o = outsOf(g)[t.dataset.out];
-    if (t.dataset.key === 'name') o.name = t.value;
+    if (t.dataset.key === 'pid') { // 選了球員就帶入 DPM 和分鐘，並重畫這一區
+      const x = hurt.find((y) => y.id === +t.value);
+      for (const k of ['pid', 'name', 'dpm', 'min']) delete o[k];
+      Object.assign(o, x ? rowOf(x) : t.value === 'other' ? { pid: 'other' } : {});
+      document.getElementById('outs').innerHTML = outsBox(g);
+      document.getElementById(x && x.dpm === undefined ? `o-${t.dataset.out}-dpm` : t.value === 'other' ? `o-${t.dataset.out}-name` : t.id)?.focus();
+    } else if (t.dataset.key === 'name') o.name = t.value;
     else { const n = parseFloat(t.value), ok = n >= +t.min && n <= +t.max; if (ok) o[t.dataset.key] = n; else delete o[t.dataset.key]; t.setAttribute('aria-invalid', t.value !== '' && !ok); }
     applyOuts(g);
   } else if (t.dataset.slide) (sheet.games[g.id] ??= {})[t.dataset.slide] = 10 - t.value;
@@ -657,10 +675,13 @@ app.addEventListener('click', (e) => {
   if (d.addout || d.delout) {
     const box = b.closest('.sheet'), g = games.find((x) => x.id === +box.dataset.gameId), mine = (sheet.games[g.id] ??= {});
     const outs = (mine.outs ??= []);
-    if (d.addout) outs.push({ team: d.addout }); else outs.splice(+d.delout, 1);
+    if (d.addout) {
+      if (!outs.length) outs.push(...[g.away, g.home].flatMap((id) => hurtFor(g, id)).filter((x) => x.dpm !== undefined && x.min !== undefined).map(rowOf)); // 先帶入已自動計算的人，才不會漏掉
+      outs.push({ team: d.addout });
+    } else outs.splice(+d.delout, 1);
     document.getElementById('outs').innerHTML = outsBox(g);
     applyOuts(g); sheetRefresh(g, box);
-    document.getElementById(d.addout ? `o-${outs.length - 1}-name` : 'add-away')?.focus();
+    (document.getElementById(d.addout ? `o-${outs.length - 1}-pid` : 'add-away') || document.getElementById(`o-${outs.length - 1}-name`))?.focus();
     return;
   }
   if (d.act === 'open') { state.open = !state.open; if (!state.open) { render(); document.getElementById('favs').focus(); return; } }
@@ -682,8 +703,8 @@ app.addEventListener('submit', (e) => { if (e.target.id === 'hurt-form') { e.pre
 app.addEventListener('input', (e) => {
   const t = e.target;
   if (t.closest('.sheet')) {
+    const g = gameOf(+t.closest('.sheet').dataset.gameId); // 選球員會重畫這一區，所以要先記下是哪場
     sheetInput(t);
-    const g = gameOf(+t.closest('.sheet').dataset.gameId);
     for (const id of [g.away, g.home]) { // 評分改變時，「有把握」標記跟著更新
       const label = document.querySelector(`label[for="odd-${id}"]`);
       label?.querySelector('.tag')?.remove();
