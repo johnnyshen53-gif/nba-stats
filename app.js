@@ -484,7 +484,7 @@ function simPage() {
     <section><h2>全部紀錄</h2><div class="card scroll"><table class="wide sm"><thead><tr><th scope="col">日期</th><th scope="col" class="tl">比賽</th><th scope="col" class="tl">買的球隊</th>${['賠率', '金額', '結果', '輸贏'].map((x) => `<th scope="col">${x}</th>`).join('')}</tr></thead><tbody>${rows.map(bet).join('')}</tbody></table></div></section>
     <div class="row left"><button id="wipe" data-wipe="1">清除全部紀錄</button></div>` : ''}
     <section><h2>紀錄備份（含傷兵名單）</h2><div class="card pad"><div id="backup" aria-live="polite">${backupBox()}</div><input id="bk-file" type="file" accept=".json,application/json" aria-label="選擇要匯入的紀錄檔" hidden></div></section>
-    <p class="foot">紀錄存在這個瀏覽器，換裝置時請用匯出和匯入搬過去。開賽後不能補下或取消，結果在每天更新後自動結算。未滿 18 歲不得購買運動彩券。</p>`;
+    <p class="foot">紀錄存在這個瀏覽器，換裝置時請用匯出和匯入搬過去。開賽後不能補下或取消，比賽打完後，下一次更新就會自動結算。未滿 18 歲不得購買運動彩券。</p>`;
 }
 
 function scoreboard() {
@@ -547,7 +547,7 @@ function gamesPage() {
   const top = (conf) => `<table><thead><tr><th scope="col">${conf}</th><th scope="col">勝</th><th scope="col">敗</th><th scope="col">勝率</th></tr></thead><tbody>
     ${standings(stats, conf).slice(0, 5).map((t) => `<tr class="${isFav(t.id) ? 'hl' : ''}"><th scope="row"><span class="rank">${t.rank}</span>${teamLink(t.id)}</th><td>${t.w}</td><td>${t.l}</td><td>${pct(t.pct)}</td></tr>`).join('')}</tbody></table>`;
   return `<div class="head"><div><h1>${+day.slice(5, 7)} 月 ${+day.slice(8)} 日（${week(day)}）比賽</h1>
-      <p>每天下午 3 點多更新一次，時間皆為台灣時間</p></div>
+      <p>每天早上 8 點到下午 3 點，約每小時更新一次。時間皆為台灣時間</p></div>
       <div class="days"><button id="prev" data-day="${shift(day, -1)}">前一天</button><input id="date" type="date" aria-label="選擇日期" value="${day}"><button id="next" data-day="${shift(day, 1)}">後一天</button><button id="latest" class="on" data-day="${info.latest}">最新結果</button></div></div>
     ${mine()}
     ${cur ? `<section class="games" aria-label="比賽"><div class="list">${list.map(item).join('')}</div>${detail(cur)}</section>` : '<p class="note">這一天沒有比賽，可以按「前一天」或「後一天」看看。</p>'}

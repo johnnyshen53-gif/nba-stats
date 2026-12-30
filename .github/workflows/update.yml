@@ -1,7 +1,7 @@
 name: 每日更新並上線
 on:
   schedule:
-    - cron: '17 7 * * *' # UTC 07:17，也就是台灣 15:17
+    - cron: '17 0-7 * * *' # 台灣 08:17 到 15:17，每小時一次
   workflow_dispatch: # 允許手動按按鈕執行
   push:
     branches: [main]
