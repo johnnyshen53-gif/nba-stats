@@ -1,10 +1,10 @@
 // 畫面：讀 data/games.json，依照「目前選了什麼」（state）重畫頁面
-import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, reflected, settle, legsOf, slipNeed, sameName, feedKey, findFeed, syncHurt, TRADED, fillHurt, playerFinder, estimateDpm } from './stats.js?v=23';
+import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, projectSeason, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, reflected, settle, legsOf, slipNeed, sameName, feedKey, findFeed, syncHurt, TRADED, fillHurt, playerFinder, estimateDpm } from './stats.js?v=24';
 
 const FAV = 'nba-favs';
 const app = document.getElementById('app');
 const readFavs = () => { try { return [...new Set(JSON.parse(localStorage.getItem(FAV)) || [])].filter((id) => TEAMS[id]); } catch { return []; } };
-const state = { pl: { q: '', team: 'all', sort: 'pts', all: false, more: 50, span: 0, order: 'value' }, favs: readFavs(), open: false, day: null, game: null, conf: null, left: null, right: null };
+const state = { end: false, pl: { q: '', team: 'all', sort: 'pts', all: false, more: 50, span: 0, order: 'value' }, favs: readFavs(), open: false, day: null, game: null, conf: null, left: null, right: null };
 let games = [], stats = {}, info = {}, pred = null, sheetRec = null;
 
 const timeOf = (g) => new Date(g.time).toLocaleTimeString('zh-TW', { timeZone: 'Asia/Taipei', hour: '2-digit', minute: '2-digit', hour12: false });
@@ -637,6 +637,18 @@ function gamesPage() {
     <section><div class="head"><h2>分區前五名</h2><a href="#teams">看完整排名</a></div><div class="two">${top('東區')}${top('西區')}</div></section>`;
 }
 
+let future = null; // 賽季末預估要算一下，第一次看到時才算，之後沿用
+const ending = () => (future ??= projectSeason(games, stats, pred));
+const odd = (p) => p <= 0 ? '0%' : p < 0.01 ? '不到 1%' : p >= 1 ? '100%' : p > 0.99 ? '超過 99%' : Math.round(p * 100) + '%';
+const END_NOTE = '把剩下的例行賽照預測勝率模擬 3000 次算出來。常見範圍代表 10 次約有 8 次會落在裡面。不知道之後會有哪些傷兵和交易，只供看球參考。';
+
+function endTable(conf) {
+  const rows = Object.values(ending()).filter((t) => TEAMS[t.id][1] === conf).sort((a, b) => b.avg - a.avg);
+  return `<section><h2>賽季末預估</h2><div class="card scroll"><table class="wide"><thead><tr>${['球隊', '目前', '預估戰績', '勝場常見範圍', '前 6 名', '附加賽', '進季後賽'].map((x) => `<th scope="col">${x}</th>`).join('')}</tr></thead><tbody>
+    ${rows.map((t, i) => `<tr class="${isFav(t.id) ? 'hl' : ''}"><th scope="row"><span class="rank">${i + 1}</span>${teamLink(t.id)}</th><td>${stats[t.id].w} 勝 ${stats[t.id].l} 敗</td><td><b>${t.w} 勝 ${t.l} 敗</b></td><td>${t.low} 到 ${t.high}</td><td>${odd(t.top6)}</td><td>${odd(t.playin)}</td><td><b>${odd(t.playoffs)}</b></td></tr>`).join('')}</tbody></table></div></section>
+    <p class="foot">${END_NOTE}「附加賽」是排在第 7 到 10 名的機率，「進季後賽」已經包含打贏附加賽的情況。從本季較早的日期試算，之後約 12 到 23 場的勝場，平均每隊差約 2 場；離球季結束越久，誤差會越大。</p>`;
+}
+
 function teamsPage() {
   const conf = state.conf || (state.favs[0] ? TEAMS[state.favs[0]][1] : '東區');
   const rows = standings(stats, conf);
@@ -644,8 +656,9 @@ function teamsPage() {
   const part = (name, list) => `<section><h2>${name}</h2><div class="card scroll"><table class="wide"><thead><tr>${['球隊', '勝', '敗', '勝率', '勝差', '場均得分', '場均失分', '淨勝分', '近十場'].map((x) => `<th scope="col">${x}</th>`).join('')}</tr></thead><tbody>
     ${list.map((t) => `<tr class="${isFav(t.id) ? 'hl' : ''}"><th scope="row"><span class="rank">${t.rank}</span>${teamLink(t.id)}</th><td>${t.w}</td><td>${t.l}</td><td><b>${pct(t.pct)}</b></td><td>${t.gb ? t.gb.toFixed(1) : '—'}</td><td>${t.ppg.toFixed(1)}</td><td>${t.opp.toFixed(1)}</td><td class="${t.net < 0 ? 'neg' : 'pos'}">${t.net < 0 ? '−' : '+'}${Math.abs(t.net).toFixed(1)}</td><td>${t.w10} 勝 ${t.l10} 敗</td></tr>`).join('')}</tbody></table></div></section>`;
   return `<div class="head"><div><h1>${conf}戰績排名</h1><p>點球隊名稱看詳細數據。前 6 名直接進季後賽，第 7 到 10 名要先打附加賽</p></div><div class="days">${tab('東區')}${tab('西區')}</div></div>
-    ${part('季後賽區', rows.slice(0, 6))}${part('附加賽區', rows.slice(6, 10))}${part('第 11 名以後', rows.slice(10))}
-    <p class="foot">勝差是落後分區第一名幾場。淨勝分是場均得分減場均失分，正數代表平均贏球。勝率相同時，順序依互相對戰、分區內勝率和淨勝分排列，可能和官方略有不同。</p>`;
+    <div class="days view">${[[false, '目前排名'], [true, '賽季末預估']].map(([v, t]) => `<button id="end-${v}" class="${state.end === v ? 'on' : ''}" aria-pressed="${state.end === v}" data-end="${v}">${t}</button>`).join('')}</div>
+    ${state.end ? endTable(conf) : `${part('季後賽區', rows.slice(0, 6))}${part('附加賽區', rows.slice(6, 10))}${part('第 11 名以後', rows.slice(10))}
+    <p class="foot">勝差是落後分區第一名幾場。淨勝分是場均得分減場均失分，正數代表平均贏球。勝率相同時，順序依互相對戰、分區內勝率和淨勝分排列，可能和官方略有不同。</p>`}`;
 }
 
 // 四節強弱圖：往右是平均贏分，往左是平均輸分；比例尺以全聯盟最大值為準
@@ -739,6 +752,13 @@ function teamPlayers(id) {
   return list.length ? `<section><h2>球員場均數據</h2><div class="card scroll"><table class="wide pl"><thead><tr><th scope="col">球員</th>${near ? '<th scope="col">近 5 場分鐘</th><th scope="col">近 5 場得分</th>' : ''}${cols.map((k) => `<th scope="col">${COLS[k][0]}</th>`).join('')}</tr></thead><tbody>${list.map((p) => playerRow(p, cols, 0, false).replace('</th>', `</th>${near ? last5(p, 'min') + last5(p, 'pts') : ''}`)).join('')}</tbody></table></div>${near ? '<p class="foot">近 5 場是球員自己有上場的最近 5 場，後面的數字是和本季平均的差距。</p>' : ''}</section>` : '';
 }
 
+function endTiles(id) {
+  const t = ending()[id];
+  if (!t.left) return '';
+  const tile = (name, big, small) => `<div class="card tile"><span>${name}</span><strong>${big}</strong><small>${small}</small></div>`;
+  return `<section><h2>賽季末預估</h2><div class="tiles">${tile('預估戰績', `${t.w} 勝 ${t.l} 敗`, `還剩 ${t.left} 場`)}${tile('勝場常見範圍', `${t.low} 到 ${t.high}`, '10 次約有 8 次')}${tile('平均名次', `第 ${t.rank.toFixed(1)} 名`, TEAMS[id][1])}${tile('進季後賽', odd(t.playoffs), `前 6 名 ${odd(t.top6)}`)}</div><p class="foot">${END_NOTE}</p></section>`;
+}
+
 function teamPage() {
   const id = teamId(), t = stats[id], conf = TEAMS[id][1];
   const rank = standings(stats, conf).find((x) => x.id === id).rank;
@@ -754,6 +774,7 @@ function teamPage() {
       <div class="now"><small>目前</small><strong>${streak}</strong></div>
       <button id="star" data-star="${id}" aria-pressed="${isFav(id)}">${isFav(id) ? '取消喜好球隊' : '加入喜好球隊'}</button></div>
     <section><h2>各種情況的戰績</h2><div class="tiles">${tiles.map(([name, x]) => `<div class="card tile"><span>${name}</span><strong>${wl(x)}</strong><small>${x.n ? `勝率 ${pct(x.pct)}` : ''}</small></div>`).join('')}</div></section>
+    ${endTiles(id)}
     <section><h2>四節強弱</h2><div class="card pad"><p>${t.n ? `${cn(order[0])}表現最好，${cn(order[3])}最弱。` : ''}長條往右代表平均贏分，往左代表平均輸分。</p>${quarterChart([id])}</div></section>
     ${teamPlayers(id)}
     <div class="two"><section><h2>最近 10 場</h2><div class="card">${past.map(row).join('') || '<p class="pad">還沒有比賽</p>'}</div></section>
@@ -820,6 +841,7 @@ app.addEventListener('click', (e) => {
   if (!b) { if (state.open && !e.target.closest('.panel')) { state.open = false; if (!e.target.closest('a,input,select,label')) render(); } return; }
   const d = b.dataset;
   if (d.plsort) { Object.assign(state.pl, { sort: d.plsort, more: 50 }); render(); return; }
+  if (d.end) { state.end = d.end === 'true'; render(); return; }
   if (d.plmore) { state.pl.more += 50; render(); return; }
   if (d.leg) { addLeg(gameOf(+b.closest('.bet').dataset.gameId), d.leg); return; }
   if (d.unleg) { slip = slip.filter((x) => x.game !== +d.unleg); saveSlip(); render(); return; }

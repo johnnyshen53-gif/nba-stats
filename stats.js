@@ -114,7 +114,37 @@ export function buildPredictions(games) {
     rating[g.home] = r(g.home) + step; rating[g.away] = r(g.away) - step;
     played[g.home] = (played[g.home] || 0) + 1; played[g.away] = (played[g.away] || 0) + 1;
   }
-  return { home, score, rest };
+  return { home, score, rest, rating };
+}
+
+// 賽季末預估：把剩下的例行賽照賽前勝率模擬很多次，統計每隊最後的勝場和名次
+// DRIFT：每次模擬時讓各隊實力隨機高低一點，代表之後的傷兵、交易和狀態變化（本季回測，80% 範圍約有 82% 命中）
+const DRIFT = 60;
+export function projectSeason(games, stats, pred, times = 3000) {
+  let seed = 20261230; // 固定亂數，同一份資料每次打開結果都一樣
+  const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647, bell = () => Math.sqrt(-2 * Math.log(rnd())) * Math.cos(2 * Math.PI * rnd());
+  const beat = (d) => 1 / (1 + 10 ** (-d / 400)), at = new Map(IDS.map((id, i) => [id, i])), base = IDS.map((id) => pred.rating[id] ?? 1500);
+  const left = games.filter((g) => !g.final && !g.postponed && g.counts && TEAMS[g.home] && TEAMS[g.away]).map((g) => { const p = pred.home.get(g.id); return [at.get(g.home), at.get(g.away), 400 * Math.log10(p / (1 - p))]; });
+  const out = IDS.map((id) => ({ id, left: 0, wins: [], ranks: 0, top6: 0, playin: 0, playoffs: 0 }));
+  for (const [h, a] of left) { out[h].left++; out[a].left++; }
+  const confs = ['東區', '西區'].map((c) => IDS.map((id, i) => i).filter((i) => TEAMS[IDS[i]][1] === c));
+  for (let k = 0; k < times; k++) {
+    const shift = IDS.map(() => DRIFT * bell()), won = IDS.map((id) => stats[id].w);
+    for (const [h, a, d] of left) won[rnd() < beat(d + shift[h] - shift[a]) ? h : a]++;
+    for (const list of confs) {
+      const luck = new Map(list.map((i) => [i, rnd()])), order = [...list].sort((x, y) => won[y] - won[x] || luck.get(x) - luck.get(y)); // 同勝場用抽籤決定先後
+      order.forEach((i, r) => { out[i].wins.push(won[i]); out[i].ranks += r + 1; if (r < 6) { out[i].top6++; out[i].playoffs++; } else if (r < 10) out[i].playin++; });
+      // 附加賽：7 對 8，贏的晉級；輸的再和 9 對 10 的贏家搶最後一席，都在排名高的主場打
+      const duel = (h, a) => rnd() < beat(base[h] + shift[h] - base[a] - shift[a] + ELO.home) ? [h, a] : [a, h];
+      const [in7, lost] = duel(order[6], order[7]), [alive] = duel(order[8], order[9]), [in8] = duel(lost, alive);
+      out[in7].playoffs++; out[in8].playoffs++;
+    }
+  }
+  const pick = (a, p) => a[Math.round(p * (a.length - 1))];
+  return Object.fromEntries(out.map((t) => {
+    const w = t.wins.sort((a, b) => a - b), n = stats[t.id].n + t.left, avg = sum(w) / times;
+    return [t.id, { id: t.id, left: t.left, games: n, avg, w: Math.round(avg), l: n - Math.round(avg), low: pick(w, 0.1), high: pick(w, 0.9), rank: t.ranks / times, top6: t.top6 / times, playin: t.playin / times, playoffs: t.playoffs / times }];
+  }));
 }
 
 // 賽前評分表：公式照「NBA 賽前量化評分模板」試算表，回傳客隊分數，主隊一律是 10 減客隊
