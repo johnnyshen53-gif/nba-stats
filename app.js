@@ -1,5 +1,5 @@
 // 畫面：讀 data/games.json，依照「目前選了什麼」（state）重畫頁面
-import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, settle } from './stats.js?v=10';
+import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, reflected, settle } from './stats.js?v=12';
 
 const FAV = 'nba-favs';
 const app = document.getElementById('app');
@@ -19,7 +19,7 @@ const teamId = () => { const id = location.hash.match(/^#team\/([A-Z]{3})$/)?.[1
 const signed = (v) => { const s = Math.abs(v).toFixed(1); return s === '0.0' ? s : (v < 0 ? '−' : '+') + s; };
 const wl = (x) => x.n ? `${x.w} 勝 ${x.l} 敗` : '還沒有';
 const teamLink = (id) => `<a class="team" href="#team/${id}">${nameOf(id)}</a>`;
-const page = () => teamId() ? 'team' : ({ '#teams': 'teams', '#compare': 'compare', '#sim': 'sim' })[location.hash] || 'games';
+const page = () => teamId() ? 'team' : ({ '#teams': 'teams', '#compare': 'compare', '#sim': 'sim', '#injury': 'injury' })[location.hash] || 'games';
 
 function header() {
   const p = page(), f = state.favs;
@@ -28,7 +28,7 @@ function header() {
   const group = (conf) => `<h3>${conf}</h3><div class="checks">${IDS.filter((id) => TEAMS[id][1] === conf).map((id) =>
     `<label><input type="checkbox" id="f-${id}" data-fav="${id}" ${isFav(id) ? 'checked' : ''}>${nameOf(id)}</label>`).join('')}</div>`;
   return `<header><div class="bar"><strong class="brand">NBA 數據站</strong>
-    <nav aria-label="主選單">${link('games', '#games', '賽程')}${link('teams', '#teams', '球隊')}${link('compare', '#compare', '對比')}${link('sim', '#sim', '模擬')}</nav>
+    <nav aria-label="主選單">${link('games', '#games', '賽程')}${link('teams', '#teams', '球隊')}${link('compare', '#compare', '對比')}${link('injury', '#injury', '傷兵')}${link('sim', '#sim', '模擬')}</nav>
     <button id="favs" class="fav" data-act="open" aria-expanded="${state.open}">${label}</button>
     ${state.open ? `<div class="panel" role="group" aria-label="選擇喜好球隊">${group('東區')}${group('西區')}
       <div class="row"><button id="clear" data-act="clear">全部取消</button><button id="done" class="on" data-act="open">完成</button></div></div>` : ''}
@@ -66,12 +66,121 @@ const sheet = (() => { try { const s = JSON.parse(localStorage.getItem(SHEET)) |
 const saveSheet = () => { try { localStorage.setItem(SHEET, JSON.stringify(sheet)); } catch {} };
 const LEVELS = ['五五波膠著局（保守看待）', '小幅優勢局（留意臨場變數）', '明顯優勢局（高信心）'];
 const SLIDERS = [['injury', '傷兵與完整度', '主力都健康就維持 5 比 5，往狀況較好的一隊拉，或用下方換算器'], ['rest', '賽程與體能負荷', ''], ['court', '主客場戰績', '']];
-const autoOf = (g) => ({ injury: 5, rest: restScore(pred.rest.get(g.id) || []), court: courtScore(stats[g.away].awayRec, stats[g.home].homeRec) });
+const autoOf = (g) => ({ injury: Math.round(injuryScore(teamLoss(g, g.away), teamLoss(g, g.home)) * 10) / 10, rest: restScore(pred.rest.get(g.id) || []), court: courtScore(stats[g.away].awayRec, stats[g.home].homeRec) });
 const percent = (w) => (w * 100).toFixed(0) + '%';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const DATABALLR = (path, text) => `<a href="https://databallr.com/${path}" target="_blank" rel="noopener">${text}</a>`;
 const outsOf = (g) => sheet.games[g.id]?.outs || [];
+
+// ---- 傷兵資料庫：使用者自己輸入，只存在自己的瀏覽器 ----
+// 每筆：{ id, team, name, reason, status, since 開始缺陣日（可空白）, back 預計復出日（空白＝未定）, note, dpm, min, updated }，日期都是台灣日期
+// status：out 確定缺陣、gtd 出賽存疑（賽前決定，不計分）、season 本季報銷
+const STATUS = { out: '確定缺陣', gtd: '出賽存疑', season: '本季報銷' };
+const HURT = 'nba-injury';
+const readHurt = () => { try { const a = JSON.parse(localStorage.getItem(HURT)); return Array.isArray(a) ? a.filter((x) => TEAMS[x?.team]) : []; } catch { return []; } };
+let hurt = readHurt(), editing = null;
+const saveHurt = () => { try { localStorage.setItem(HURT, JSON.stringify(hurt)); } catch {} autoSave(); };
+addEventListener('storage', (e) => { if (e.key === HURT) { hurt = readHurt(); if (page() !== 'injury') render(); } });
+const plays = (g, id) => (g.away === id || g.home === id) && !g.postponed;
+const outOn = (x, day) => x.status !== 'gtd' && day >= (x.since || '') && (x.status === 'season' || !x.back || day < x.back);
+
+// 這名球員讓球隊再少幾分：扣掉球隊成績已經反映的部分；沒填 DPM 或分鐘就不計分
+function lossOf(x) {
+  const done = games.filter((g) => g.final && g.counts && plays(g, x.team));
+  const missed = x.since ? done.filter((g) => dayOf(g.time) >= x.since).length : null; // 不知道從哪天開始缺，就不打折
+  return { full: outLoss([x], x.team), left: outLoss([x], x.team) * (1 - reflected(missed || 0, done.length)), missed };
+}
+const hurtFor = (g, id) => hurt.filter((x) => x.team === id && outOn(x, dayOf(g.time)));
+const teamLoss = (g, id) => sum(hurtFor(g, id).map((x) => lossOf(x).left));
+const backText = (x) => x.status === 'season' ? '本季報銷' : x.back ? `預計 ${short(x.back)} 復出` : '復出時間未定';
+
+function injuryHint(g, fixed) {
+  const list = [g.away, g.home].filter((id) => hurtFor(g, id).length);
+  return list.length ? `自動（傷兵頁）：${list.map((id) => `${nameOf(id)}缺${hurtFor(g, id).map((x) => esc(x.name)).join('、')}，約再少 ${teamLoss(g, id).toFixed(1)} 分`).join('；')}` : fixed;
+}
+
+function hurtBox(g) { // 賽程頁：這場預計缺陣的人
+  const day = dayOf(g.time), line = (id) => {
+    const out = hurtFor(g, id), maybe = hurt.filter((x) => x.team === id && x.status !== 'season' && (x.status === 'gtd' || (x.back && day >= x.back)));
+    return `<div><b>${nameOf(id)}</b><ul>${out.map((x) => `<li>${esc(x.name)}${x.reason ? `（${esc(x.reason)}）` : ''}，${backText(x)}</li>`).join('')}${maybe.map((x) => `<li>${esc(x.name)}${x.reason ? `（${esc(x.reason)}）` : ''}：${x.status === 'gtd' ? '出賽存疑' : '已到預計復出日，請確認'}</li>`).join('')}${out.length + maybe.length ? '' : '<li>沒有輸入傷兵</li>'}</ul></div>`;
+  };
+  return `<div class="hurtbox"><h3>預計缺陣</h3><div class="hurts">${line(g.away)}${line(g.home)}</div><a href="#injury">編輯傷兵名單</a></div>`;
+}
+
+function injuryPage() {
+  const today = dayOf(Date.now()), e = hurt.find((x) => x.id === editing) || {};
+  const field = (key, label, attrs, hint = '') => `<label>${label}<input id="h-${key}" name="${key}" ${attrs} value="${esc(e[key] ?? (key === 'since' && !editing ? today : ''))}">${hint ? `<small>${hint}</small>` : ''}</label>`;
+  const row = (x) => {
+    const next = games.filter((g) => !g.final && plays(g, x.team) && dayOf(g.time) >= today);
+    const miss = next.filter((g) => outOn(x, dayOf(g.time))), first = x.back && next.find((g) => dayOf(g.time) >= x.back), l = lossOf(x);
+    const gtd = x.status === 'gtd', season = x.status === 'season', due = !gtd && !season && x.back && x.back <= today, old = Math.round((Date.parse(today) - Date.parse(x.updated)) / 864e5);
+    return `<tr><th scope="row">${nameOf(x.team)}</th><td class="tl"><b>${esc(x.name)}</b>${x.reason ? `<br><small>${esc(x.reason)}</small>` : ''}</td><td>${x.since ? `${short(x.since)}<br><small>已缺 ${l.missed} 場</small>` : '沒填'}</td>
+      <td title="${esc(x.note || '')}">${due ? '<b class="neg">請確認是否復出</b>' : gtd ? `出賽存疑${x.back ? `<br><small>預估 ${short(x.back)}</small>` : ''}` : season ? '本季報銷' : x.back ? short(x.back) : '未定'}</td><td>${due ? '—' : gtd ? '賽前決定' : season ? `${miss.length} 場` : x.back ? `${miss.length} 場` : '未定'}${first && !due && !gtd && !season ? `<br><small>最快 ${short(dayOf(first.time))} 對${nameOf(first.away === x.team ? first.home : first.away)}</small>` : ''}</td>
+      <td>${l.full ? `${l.left.toFixed(1)} 分<br><small>原本 ${l.full.toFixed(1)} 分</small>` : '沒填'}</td><td>${short(x.updated)}${old >= 7 ? `<br><small class="neg">${old} 天沒更新</small>` : ''}</td>
+      <td><button data-hedit="${x.id}" aria-label="編輯${esc(x.name)}">編輯</button> <button data-hdel="${x.id}" aria-label="移除${esc(x.name)}">移除</button></td></tr>`;
+  };
+  const list = [...hurt].sort((a, b) => IDS.indexOf(a.team) - IDS.indexOf(b.team) || (a.back || '9').localeCompare(b.back || '9'));
+  return `<div class="head"><div><h1>傷兵名單</h1><p>輸入預計復出日，網站會算出會缺席幾場，並帶進評分表</p></div></div>
+    <section><h2>${editing ? '編輯球員' : '新增球員'}</h2><form id="hurt-form" class="card pad hform">
+      <label>球隊<select id="h-team" name="team">${['東區', '西區'].map((c) => `<optgroup label="${c}">${IDS.filter((id) => TEAMS[id][1] === c).map((id) => `<option value="${id}" ${id === (e.team || state.favs[0]) ? 'selected' : ''}>${nameOf(id)}</option>`).join('')}</optgroup>`).join('')}</select></label>
+      ${field('name', '球員', 'type="text" maxlength="30" required autocomplete="off"')}${field('reason', '傷勢（選填）', 'type="text" maxlength="40" placeholder="例如 膝蓋" autocomplete="off"')}
+      <label>狀態<select id="h-status" name="status">${Object.entries(STATUS).map(([k, t]) => `<option value="${k}" ${k === (e.status || 'out') ? 'selected' : ''}>${t}</option>`).join('')}</select><small>出賽存疑不會影響評分</small></label>
+      ${field('since', '開始缺陣日（選填）', 'type="date"', '第一場沒打的日期')}${field('back', '預計復出日', 'type="date"', '不知道就留空白')}
+      ${field('dpm', 'DPM（選填）', 'type="number" min="-15" max="15" step="0.1" inputmode="decimal"')}${field('min', '平均分鐘（選填）', 'type="number" min="0" max="48" step="0.1" inputmode="decimal"')}
+      <div class="row left"><button id="h-save" class="on" type="submit">${editing ? '儲存修改' : '加入名單'}</button>${editing ? '<button id="h-cancel" type="button" data-hcancel="1">取消</button>' : ''}</div><p id="h-msg" class="err" role="alert"></p>
+      <p class="hint">日期請用台灣日期：美國新聞寫的日期通常要加 1 天。DPM 和分鐘可到 ${DATABALLR('stats', 'Databallr 球員數據')}查，兩個都填才會影響評分表。</p></form></section>
+    <section><details class="card pad paste" ${pasted ? 'open' : ''}><summary>貼上整份名單（一次匯入多人）</summary>
+      <label for="h-paste">從表格複製後貼上，欄位順序：球隊、球員、傷勢、狀態與復出時間（前面多一欄類別也可以）</label><textarea id="h-paste" rows="6">${esc(pasted?.text || '')}</textarea>
+      <label class="check"><input id="h-us" type="checkbox" ${pasted?.us === false ? '' : 'checked'}> 名單寫的是美國日期（自動加 1 天）</label>
+      <div class="row left"><button id="h-read" data-hread="1">檢查內容</button>${pasted?.rows.length ? `<button id="h-import" class="on" data-himport="1">匯入 ${pasted.rows.length} 人</button>` : ''}</div>
+      ${pasted ? `<p aria-live="polite">讀到 ${pasted.rows.length} 人${pasted.bad.length ? `，<b class="neg">看不懂 ${pasted.bad.length} 行</b>：${pasted.bad.slice(0, 3).map((t) => esc(t.slice(0, 40))).join('；')}` : ''}。請確認下面的狀態和日期，再按匯入。</p><ul>${pasted.rows.map((x) => `<li>${nameOf(x.team)} <b>${esc(x.name)}</b>：${STATUS[x.status]}${x.status === 'season' ? '' : x.back ? `，預計 ${short(x.back)} 復出` : '，復出時間未定'}</li>`).join('')}</ul>` : ''}</details></section>
+    <section><h2>目前名單</h2>${list.length ? `<div class="card scroll"><table class="wide sm hurt"><thead><tr><th scope="col">球隊</th><th scope="col" class="tl">球員</th>${['開始缺陣', '預計復出', '預計缺席', '每場再少', '更新', '操作'].map((t) => `<th scope="col">${t}</th>`).join('')}</tr></thead><tbody>${list.map(row).join('')}</tbody></table></div>` : '<p class="note">還沒有資料。輸入第一名球員，就會看到他預計缺席幾場。</p>'}</section>
+    <p class="foot">「每場再少」已扣掉球隊成績反映過的部分：缺席越久，要再扣的越少。名單只存在這個瀏覽器，朋友看不到；在模擬頁開啟自動存檔後，會一起存進檔案。復出日是預估，開賽前請再確認官方名單。</p>`;
+}
+
+// 把貼上的表格變成名單。日期只認「至、預估、最快」後面的，範圍取較晚的一天
+let pasted = null;
+const newId = () => Math.max(Date.now(), ...hurt.map((x) => x.id + 1));
+function readPaste(text, us) {
+  const rows = [], bad = [], today = dayOf(Date.now()), alias = { '76人': 'PHI', 塞爾蒂克: 'BOS', 速龍: 'TOR', 鵜鶘: 'NOP' };
+  const teamOf = (t) => IDS.find((id) => t === nameOf(id) || t.toUpperCase() === id) || alias[t];
+  for (const line of text.split('\n').filter((t) => t.trim())) {
+    const c = line.split('\t').map((t) => t.trim()), i = c.findIndex(teamOf);
+    if (c.includes('球員')) continue; // 標題列
+    if (i < 0 || !c[i + 1]) { bad.push(line.trim()); continue; }
+    const kind = c.slice(0, i).join(''), note = c[i + 3] || '', all = kind + note;
+    const status = /報銷|本季剩餘|賽季結束/.test(all) ? 'season' : /賽前決定|每日觀察|存疑/.test(note) && !/中長期/.test(kind) ? 'gtd' : 'out';
+    const m = note.match(/(?:至|預估|預計|最快|最慢)[^，。（）]*?(\d{1,2}\/\d{1,2}(?:\s*[～~\-–]\s*\d{1,2}\/\d{1,2})?)/), d = m?.[1].match(/\d{1,2}\/\d{1,2}/g)?.at(-1).split('/').map(Number);
+    let back = '';
+    if (d && status !== 'season') {
+      const y = +today.slice(0, 4) + (d[0] < 7 && +today.slice(5, 7) > 7 ? 1 : 0), iso = `${y}-${String(d[0]).padStart(2, '0')}-${String(d[1]).padStart(2, '0')}`;
+      if (Number.isFinite(Date.parse(iso))) back = us ? shift(iso, 1) : iso;
+    }
+    rows.push({ team: teamOf(c[i]), name: c[i + 1].slice(0, 30), reason: (c[i + 2] || '').slice(0, 40), status, back, note: note.slice(0, 100) });
+  }
+  return { text, us, rows, bad };
+}
+function importPaste() { // 已經在名單裡的人只更新傷勢、狀態和日期，保留原本填的 DPM、分鐘、開始缺陣日
+  for (const r of pasted.rows) {
+    const old = hurt.find((x) => samePlayer(x, r));
+    const item = { since: '', ...old, ...r, id: old?.id || newId(), updated: dayOf(Date.now()) };
+    hurt = [...hurt.filter((x) => x !== old), item];
+  }
+  pasted = null; editing = null; saveHurt(); render();
+}
+
+function saveInjury(form) {
+  const v = Object.fromEntries(new FormData(form)), num = (t) => t === '' ? undefined : parseFloat(t);
+  const msg = (t) => { document.getElementById('h-msg').textContent = t; };
+  const name = v.name.trim();
+  if (!name) return msg('請輸入球員名字。');
+  if (v.back && v.since && v.back <= v.since) return msg('預計復出日要晚於開始缺陣日。');
+  if (hurt.some((x) => x.id !== editing && x.team === v.team && x.name.toLowerCase() === name.toLowerCase())) return msg('這名球員已經在名單裡，請按「編輯」修改。');
+  const item = { note: '', id: editing || newId(), status: v.status, team: v.team, name, reason: v.reason.trim(), since: v.since, back: v.back, dpm: num(v.dpm), min: num(v.min), updated: dayOf(Date.now()) };
+  hurt = [...hurt.filter((x) => x.id !== item.id), item]; editing = null;
+  saveHurt(); render(); document.getElementById('h-name').focus();
+}
 
 function outsBox(g) {
   const outs = outsOf(g), L = [g.away, g.home].map((id) => outLoss(outs, id));
@@ -88,7 +197,7 @@ function applyOuts(g) {
   const mine = (sheet.games[g.id] ??= {}), outs = mine.outs || [];
   const L = [g.away, g.home].map((id) => outLoss(outs, id));
   if (outs.length) mine.injury = Math.round(injuryScore(...L) * 10) / 10; else { delete mine.injury; delete mine.outs; }
-  document.getElementById('s-injury').value = 10 - (mine.injury ?? 5);
+  document.getElementById('s-injury').value = 10 - (mine.injury ?? autoOf(g).injury);
   document.getElementById('outs-sum').innerHTML = outsSum(g, L);
 }
 
@@ -113,9 +222,9 @@ function sheetBox(g) {
   const { v, s } = sheetNow(g);
   const two = (a) => `<span class="num">${a.toFixed(1)}</span><span class="num r">${(10 - a).toFixed(1)}</span>`;
   const auto = (key, name, w, hint) => `<div class="srow"><div class="sname">${name}　<small>${percent(w)}</small></div><div class="spair" data-pair="${key}">${two(s.parts[key])}</div><small class="shint">${hint}</small></div>`;
-  const slide = ([key, name, fixed]) => { const hint = key === 'rest' ? restText(g) : key === 'court' ? `自動：${nameOf(g.away)}客場 ${wl(stats[g.away].awayRec)}，${nameOf(g.home)}主場 ${wl(stats[g.home].homeRec)}` : fixed; return `<div class="srow"><label class="sname" for="s-${key}">${name}　<small>${percent(WEIGHTS[key === 'court' ? 'home' : key])}</small></label>
+  const slide = ([key, name, fixed]) => { const hint = key === 'rest' ? restText(g) : key === 'injury' ? injuryHint(g, fixed) : key === 'court' ? `自動：${nameOf(g.away)}客場 ${wl(stats[g.away].awayRec)}，${nameOf(g.home)}主場 ${wl(stats[g.home].homeRec)}` : fixed; return `<div class="srow"><label class="sname" for="s-${key}">${name}　<small>${percent(WEIGHTS[key === 'court' ? 'home' : key])}</small></label>
     <div class="spair" data-pair="${key}">${two(v[key])}</div><input id="s-${key}" type="range" min="0" max="10" step="${key === 'rest' ? 0.5 : 0.1}" value="${10 - v[key]}" data-slide="${key}" aria-label="${name}，往右偏向${nameOf(g.home)}"><small class="shint">${hint}</small>${key === 'injury' ? `<details ${outsOf(g).length ? 'open' : ''}><summary>用傷兵換算器自動計算</summary><div id="outs">${outsBox(g)}</div>
-      <p class="hint">DPM 和上場分鐘可到 ${DATABALLR('stats', 'Databallr 球員數據')}查。只填最近才缺陣的球員；已經休息很久的，球隊近況早就反映了，再填會重複扣分。</p></details>` : ''}</div>`; };
+      <p class="hint">填了這裡，就會取代傷兵頁的自動分數。DPM 和上場分鐘可到 ${DATABALLR('stats', 'Databallr 球員數據')}查。只填最近才缺陣的球員；已經休息很久的，球隊近況早就反映了，再填會重複扣分。</p></details>` : ''}</div>`; };
   const cell = (id, f) => `<input type="number" inputmode="decimal" min="0" max="100" step="0.1" id="q-${id}-${f.key}" data-team="${id}" data-factor="${f.key}" value="${sheet.teams[id]?.[f.key] ?? ''}" aria-label="${nameOf(id)}${f.name}">`;
   const rate = ([hit, n]) => n ? pct(hit / n) : '累積中';
   return `<div class="sheet" data-game-id="${g.id}"><h3>賽前評分表</h3><div id="sheet-out" aria-live="polite">${sheetResult(g)}</div>
@@ -218,7 +327,7 @@ function backupText() { // 比賽、結果、拿回 只是方便你打開檔案�
     const g = gameOf(b.game), back = settle(b, g);
     return { ...b, 比賽: g ? `${dayOf(g.time)} ${nameOf(g.away)}對${nameOf(g.home)}` : '', 結果: back === null ? '等待結果' : g.postponed ? '延期退回' : back > 0 ? '贏' : '輸', 拿回: back };
   });
-  return JSON.stringify({ type: 'nba-bets', version: 1, saved: new Date().toISOString(), budget: sim.budget, bets }, null, 2);
+  return JSON.stringify({ type: 'nba-bets', version: 1, saved: new Date().toISOString(), budget: sim.budget, bets, injuries: hurt }, null, 2);
 }
 
 // 檔案可能被改過，每一筆都檢查，不合格的略過
@@ -228,15 +337,22 @@ function parseBackup(text) {
   const num = (v) => typeof v === 'number' && Number.isFinite(v);
   const bets = d.bets.filter((b) => b && num(b.id) && num(b.game) && TEAMS[b.team] && num(b.odds) && b.odds > 1 && b.odds <= 50 && num(b.stake) && b.stake >= 100 && num(b.p) && b.p >= 0 && b.p <= 1)
     .map(({ id, game, team, odds, stake, p, sure }) => ({ id, game, team, odds, stake, p, sure: sure === true }));
-  return { budget: num(d.budget) && d.budget >= 100 ? d.budget : 500, bets, skipped: d.bets.length - bets.length };
+  const day = (t) => /^\d{4}-\d\d-\d\d$/.test(t) ? t : '', str = (t, n) => typeof t === 'string' ? t.slice(0, n) : '', opt = (v) => num(v) ? v : undefined;
+  const all = Array.isArray(d.injuries) ? d.injuries : []; // 舊的存檔沒有傷兵名單
+  const injuries = all.filter((x) => x && num(x.id) && TEAMS[x.team] && str(x.name, 30))
+    .map((x) => ({ id: x.id, team: x.team, name: str(x.name, 30), reason: str(x.reason, 40), status: STATUS[x.status] ? x.status : 'out', since: day(x.since), back: day(x.back), note: str(x.note, 100), dpm: opt(x.dpm), min: opt(x.min), updated: day(x.updated) || dayOf(Date.now()) }));
+  return { budget: num(d.budget) && d.budget >= 100 ? d.budget : 500, bets, injuries, skipped: d.bets.length - bets.length + all.length - injuries.length };
 }
 const extra = (file) => { const have = new Set(sim.bets.map((b) => b.id)); return file.bets.filter((b) => !have.has(b.id)); };
+const samePlayer = (a, b) => a.team === b.team && a.name.toLowerCase() === b.name.toLowerCase();
+const extraHurt = (file) => file.injuries.filter((x) => !hurt.some((y) => samePlayer(x, y)));
 function merge(file) {
-  const add = extra(file);
+  const add = extra(file), more = extraHurt(file);
   if (!sim.bets.length) sim.budget = file.budget;
   sim.bets = [...sim.bets, ...add].sort((a, b) => a.id - b.id);
-  saveSim();
-  return `已加入 ${add.length} 筆紀錄${file.skipped ? `，略過 ${file.skipped} 筆格式不對的` : ''}。`;
+  for (const x of more) hurt = [...hurt, { ...x, id: hurt.some((y) => y.id === x.id) ? newId() : x.id }];
+  saveSim(); saveHurt();
+  return `已加入 ${add.length} 筆紀錄${more.length ? `、${more.length} 名傷兵` : ''}${file.skipped ? `，略過 ${file.skipped} 筆格式不對的` : ''}。`;
 }
 
 const showBackup = () => { const box = document.getElementById('backup'); if (box) box.innerHTML = backupBox(); };
@@ -264,7 +380,8 @@ function autoSave() { // 排隊寫入，避免連續下注時互相蓋到
 async function startBackup() {
   try {
     const text = await (await backup.file.getFile()).text();
-    if (text.trim() && extra(parseBackup(text)).length) { backup.state = 'differ'; showBackup(); return; }
+    const file = text.trim() ? parseBackup(text) : null;
+    if (file && (extra(file).length || extraHurt(file).length)) { backup.state = 'differ'; showBackup(); return; }
     backup.state = 'on'; await autoSave();
   } catch (err) {
     if (err instanceof SyntaxError || err.message === '格式不符') { backup.state = 'lost'; showBackup(); } else backupFail(err);
@@ -314,7 +431,7 @@ function backupBox() {
   const btn = (act, text, on) => `<button id="bk-${act}" data-backup="${act}"${on ? ' class="on"' : ''}>${text}</button>`;
   const pick = btn('pick', '選擇自動存檔位置', true), manual = btn('export', '匯出紀錄') + btn('import', '匯入紀錄');
   const [text, buttons] = !canAuto ? ['這個瀏覽器不支援自動存檔，請改用電腦版 Chrome，或定期按「匯出紀錄」。', ''] : {
-    off: [`還沒有開啟自動存檔。選一次位置（建議放「文件」資料夾），之後每次下注都會自動存檔。${sim.bets.length ? '' : '如果以前存過檔，請先按「匯入紀錄」。'}`, pick],
+    off: [`還沒有開啟自動存檔。選一次位置（建議放「文件」資料夾），之後每次下注或修改傷兵名單都會自動存檔。${sim.bets.length ? '' : '如果以前存過檔，請先按「匯入紀錄」。'}`, pick],
     on: [`<b class="pos">自動存檔中</b>${backup.at ? `，上次存檔 ${backup.at}` : ''}`, btn('stop', '停止自動存檔')],
     ask: ['<b class="neg">自動存檔暫停中。</b>瀏覽器重新打開後，需要你按一次允許才能繼續存檔。', btn('allow', '允許並繼續存檔', true)],
     differ: ['<b class="neg">存檔裡有一些紀錄，這個瀏覽器沒有。</b>先選要怎麼處理，才會繼續自動存檔。', btn('restore', '還原存檔裡的紀錄', true) + btn('keep', '以目前畫面為準')],
@@ -348,7 +465,7 @@ function simPage() {
       ${line('有把握的比賽', rows.filter((b) => b.sure))}${line('其他比賽', rows.filter((b) => !b.sure))}${line('划算（勝率 × 賠率 ≥ 1）', rows.filter((b) => b.p * b.odds >= 1))}${line('不划算', rows.filter((b) => b.p * b.odds < 1))}</tbody></table></div></section>
     <section><h2>全部紀錄</h2><div class="card scroll"><table class="wide sm"><thead><tr><th scope="col">日期</th><th scope="col" class="tl">比賽</th><th scope="col" class="tl">買的球隊</th>${['賠率', '金額', '結果', '輸贏'].map((x) => `<th scope="col">${x}</th>`).join('')}</tr></thead><tbody>${rows.map(bet).join('')}</tbody></table></div></section>
     <div class="row left"><button id="wipe" data-wipe="1">清除全部紀錄</button></div>` : ''}
-    <section><h2>紀錄備份</h2><div class="card pad"><div id="backup" aria-live="polite">${backupBox()}</div><input id="bk-file" type="file" accept=".json,application/json" aria-label="選擇要匯入的紀錄檔" hidden></div></section>
+    <section><h2>紀錄備份（含傷兵名單）</h2><div class="card pad"><div id="backup" aria-live="polite">${backupBox()}</div><input id="bk-file" type="file" accept=".json,application/json" aria-label="選擇要匯入的紀錄檔" hidden></div></section>
     <p class="foot">紀錄存在這個瀏覽器，換裝置時請用匯出和匯入搬過去。開賽後不能補下或取消，結果在每天更新後自動結算。未滿 18 歲不得購買運動彩券。</p>`;
 }
 
@@ -377,7 +494,7 @@ function detail(g) {
   const c = colorOf(g.home);
   const mid = g.final ? `${g.as} : ${g.hs}` : g.postponed ? '延期' : timeOf(g);
   let body = `<p class="note">${g.postponed ? '這場比賽延期，新的時間確定後會自動更新。' : '比賽結束後，比分會在下一次更新時出現。'}</p>`;
-  if (!g.postponed && !g.final) body = forecastBox(g) + sheetBox(g) + betBox(g) + body;
+  if (!g.postponed && !g.final) body = forecastBox(g) + hurtBox(g) + sheetBox(g) + betBox(g) + body;
   if (g.final && [...g.aq, ...g.hq].every((x) => x != null)) {
     const n = Math.max(g.aq.length, g.hq.length);
     const names = Array.from({ length: n }, (_, i) => i < 4 ? `第${'一二三四'[i]}節` : n === 5 ? '延長' : `延長${i - 3}`);
@@ -512,7 +629,7 @@ function render() {
   const id = document.activeElement?.id;
   const top = document.querySelector('.panel')?.scrollTop;
   const p = page();
-  const body = !games.length ? '<h1>還沒有比賽資料</h1><p class="note">第一次自動更新完成後，這裡就會出現比賽。</p>' : p === 'team' ? teamPage() : p === 'teams' ? teamsPage() : p === 'compare' ? comparePage() : p === 'sim' ? simPage() : gamesPage();
+  const body = !games.length ? '<h1>還沒有比賽資料</h1><p class="note">第一次自動更新完成後，這裡就會出現比賽。</p>' : p === 'team' ? teamPage() : p === 'teams' ? teamsPage() : p === 'compare' ? comparePage() : p === 'sim' ? simPage() : p === 'injury' ? injuryPage() : gamesPage();
   const when = info.updated ? new Date(info.updated).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', dateStyle: 'medium', timeStyle: 'short', hour12: false }) : '';
   app.innerHTML = `${header()}<main>${body}</main><footer>${when ? `資料更新：${when}　` : ''}數據來源：BALLDONTLIE。本站為個人製作，與 NBA 官方無關。</footer>`;
   if (id) document.getElementById(id)?.focus({ preventScroll: true });
@@ -530,8 +647,13 @@ app.addEventListener('click', (e) => {
   const d = b.dataset;
   if (d.buy) { buy(gameOf(+b.closest('.bet').dataset.gameId), d.buy); return; }
   if (d.unbet) { sim.bets = sim.bets.filter((x) => x.id !== +d.unbet); saveSim(); }
+  if (b.type === 'submit' && b.form) return; // 由表單的 submit 處理
+  if (d.hdel) { const x = hurt.find((y) => y.id === +d.hdel); if (!x || !confirm(`確定把 ${x.name} 移出名單嗎？`)) return; hurt = hurt.filter((y) => y !== x); if (editing === x.id) editing = null; saveHurt(); render(); return; }
+  if (d.hread) { pasted = readPaste(document.getElementById('h-paste').value, document.getElementById('h-us').checked); render(); return; }
+  if (d.himport) { importPaste(); return; }
+  if (d.hedit || d.hcancel) { editing = d.hedit ? +d.hedit : null; render(); document.getElementById('h-name').focus(); return; }
   if (d.backup) { backupAction(d.backup); return; }
-  if (d.wipe) { if (!confirm(`確定清除全部模擬投注紀錄嗎？${backup.state === 'on' ? '自動存檔的檔案也會一起清空。' : ''}清除後無法復原，想保留請先匯出。`)) return; sim.bets = []; saveSim(); }
+  if (d.wipe) { if (!confirm(`確定清除全部模擬投注紀錄嗎？${backup.state === 'on' ? '檔案裡的投注紀錄也會一起清空，傷兵名單不受影響。' : ''}清除後無法復原，想保留請先匯出。`)) return; sim.bets = []; saveSim(); }
   if (d.addout || d.delout) {
     const box = b.closest('.sheet'), g = games.find((x) => x.id === +box.dataset.gameId), mine = (sheet.games[g.id] ??= {});
     const outs = (mine.outs ??= []);
@@ -556,6 +678,7 @@ app.addEventListener('click', (e) => {
     if (box.getBoundingClientRect().top > document.querySelector('.list').getBoundingClientRect().bottom - 1) box.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   }
 });
+app.addEventListener('submit', (e) => { if (e.target.id === 'hurt-form') { e.preventDefault(); saveInjury(e.target); } });
 app.addEventListener('input', (e) => {
   const t = e.target;
   if (t.closest('.sheet')) {
@@ -578,7 +701,7 @@ app.addEventListener('change', (e) => {
     t.files[0]?.text().then((text) => { backup.msg = merge(parseBackup(text)); }).catch(() => { backup.msg = '這個檔案不是模擬投注紀錄，沒有匯入。'; }).then(async () => { const m = backup.msg; await writing; backup.msg = m; render(); });
     return;
   }
-  if (t.closest('.sheet, .bet')) return;
+  if (t.closest('.sheet, .bet, .hform, .paste')) return;
   if (t.id === 'budget') { const n = parseFloat(t.value); if (n >= 100) { sim.budget = n; saveSim(); } }
   else if (t.dataset.fav) setFavs(t.checked ? [...state.favs, t.dataset.fav] : state.favs.filter((x) => x !== t.dataset.fav));
   else if (t.id === 'date') { if (!t.value) return; Object.assign(state, { day: t.value, game: null }); }

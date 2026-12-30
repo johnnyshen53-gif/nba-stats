@@ -175,6 +175,9 @@ export function sheetRecord(games, rest) {
 // 傷兵換算器：每名缺陣球員讓球隊少幾分 =（DPM − 替補水準）× 上場分鐘 ÷ 48
 const REPLACEMENT = -2; // 頂替上場的人假設是替補水準，DPM 約 −2
 export const outLoss = (outs, team) => sum(outs.filter((o) => o.team === team && Number.isFinite(o.dpm) && Number.isFinite(o.min)).map((o) => (o.dpm - REPLACEMENT) * o.min / 48));
+// 缺陣一陣子後，球隊成績已經反映一部分影響：比例照淨效率的算法（本季 65%、近 10 場 35%）
+// missed：這名球員已缺席的場數（連續到現在）、played：球隊本季已打場數
+export const reflected = (missed, played) => played ? 0.65 * Math.min(1, missed / played) + 0.35 * Math.min(1, missed / Math.min(10, played)) : 0;
 // 換成傷兵單項分：讓「少 1 分」對總分的影響，和淨效率項目差 1 分時相同（1/4 × 35% ÷ 20%）
 export const injuryScore = (lossAway, lossHome) => clamp(5 + (lossHome - lossAway) / 4 * WEIGHTS.net / WEIGHTS.injury);
 
