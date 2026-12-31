@@ -194,14 +194,38 @@ async function saveBoxes() {
   console.log(`單場球員數據：存檔完成，共 ${boxed.size} 場`);
 }
 
+// 採用了「球員得分加總與比分不符」的數據時，記下當時每位球員的貢獻（sp.rows），
+// 之後 14 天內每 12 小時重抓核對一次；加總吻合就先扣掉舊貢獻再加新的，不會重複累加。
+// 14 天後仍不符就接受現況、清除標記，避免無限重抓消耗 API。
+const RECHECK_MS = 12 * 36e5, PROVISIONAL_MS = 14 * 864e5;
+function markProvisional(g, rows) {
+  g.sp = {
+    until: now.getTime() + PROVISIONAL_MS, next: now.getTime() + RECHECK_MS,
+    rows: rows.filter((x) => x.player?.id && minutes(x.min) && (x.team?.abbreviation === g.away || x.team?.abbreviation === g.home))
+      .map((x) => [x.player.id, x.team.abbreviation, Math.round(minutes(x.min) * 100) / 100, ...Object.values(TOTALS).map((from) => x[from] || 0)]),
+  };
+}
+function unaddGame(g, players) { // 扣掉 markProvisional 記下的舊貢獻（addGame 的逆操作）
+  for (const [id, team, mp, ...vals] of g.sp.rows) {
+    const p = players.get(id);
+    if (!p) continue;
+    p.gp = Math.max(0, p.gp - 1);
+    if (p.team === team) p.tg = Math.max(0, p.tg - 1);
+    p.min = Math.round((p.min - mp) * 100) / 100;
+    Object.keys(TOTALS).forEach((k, i) => { p[k] -= vals[i]; });
+    if (p.r) p.r = p.r.filter((r) => r[0] !== g.id);
+  }
+}
+
 async function fetchStats() {
   const keep = old?.season === season && old.players?.v === VERSION;
   const players = new Map(keep ? old.players.list.map((p) => [p.id, p]) : []);
-  if (keep) for (const o of old.games) { const g = games.get(o.id); if (o.ab && g?.final) Object.assign(g, { ab: o.ab, hb: o.hb }); }
+  if (keep) for (const o of old.games) { const g = games.get(o.id); if (o.ab && g?.final) Object.assign(g, { ab: o.ab, hb: o.hb, ...(o.sp ? { sp: o.sp } : {}) }); }
   await readBoxes();
   const fresh = (g) => g.counts && !g.ab; // 還沒累加進球員本季數據。已經累加過、只缺單場數據的舊比賽不能再加一次
+  const recheck = (g) => g.sp && now.getTime() >= g.sp.next; // 待重驗且到了重驗時間
   const finals = list.filter((g) => g.final);
-  const todo = [...finals.filter(fresh), ...finals.filter((g) => !fresh(g) && !boxed.has(g.id)).reverse()]; // 新比賽先抓，再從最近的往回補
+  const todo = [...finals.filter(fresh), ...finals.filter(recheck), ...finals.filter((g) => !fresh(g) && !recheck(g) && !boxed.has(g.id)).reverse()]; // 新比賽先抓，再重驗待修正的，最後從最近的往回補
   let added = 0;
   let wait2 = 0;
   try {
@@ -210,8 +234,20 @@ async function fetchStats() {
       for (const g of part) {
         const mine = rows.filter((x) => x.game?.id === g.id), pts = (id) => mine.filter((x) => x.team?.abbreviation === id).reduce((n, x) => n + (x.pts || 0), 0);
         const ok = pts(g.away) === g.as && pts(g.home) === g.hs; // 球員得分加總要等於比分，不然就是資料還沒到齊
+        if (g.sp) { // 重驗先前採用了不符數據的比賽
+          if (mine.length && ok) {
+            console.log(`第 ${g.id} 場球員數據已修正，更新累計`);
+            if (g.counts) unaddGame(g, players); delete g.sp;
+            addBox(g, mine);
+            if (g.counts) addGame(g, mine, players);
+          } else if (now.getTime() >= g.sp.until) {
+            console.log(`第 ${g.id} 場重驗 14 天仍不符，接受現況`);
+            delete g.sp;
+          } else g.sp.next = now.getTime() + RECHECK_MS; // 還沒修正，12 小時後再驗
+          continue;
+        }
         if (!mine.length || (!ok && now - Date.parse(g.time) < 3 * 864e5)) { wait2++; continue; }
-        if (!ok) console.log(`第 ${g.id} 場球員得分和比分不符，仍採用`);
+        if (!ok) { console.log(`第 ${g.id} 場球員得分和比分不符，仍採用，14 天內會重驗`); markProvisional(g, mine); }
         addBox(g, mine);
         if (fresh(g)) { addGame(g, mine, players); added++; }
       }
@@ -220,7 +256,7 @@ async function fetchStats() {
     console.log(`球員數據沒有抓完，下次再補：${e.message}`);
     await saveBoxes(); // 已經抓到的單場數據先存，下次接著補
     if (!keep && old?.season === season && old.players) { // 整季重抓卻中斷：先沿用完整的舊資料，下次再從頭抓
-      for (const g of list) { delete g.ab; delete g.hb; }
+      for (const g of list) { delete g.ab; delete g.hb; delete g.sp; }
       for (const o of old.games) { const g = games.get(o.id); if (o.ab && g) Object.assign(g, { ab: o.ab, hb: o.hb }); }
       return old.players;
     }
