@@ -1,4 +1,4 @@
-{"updated":"2026-12-31T22:30:53.890Z","season":2026,"injuries":{"updated":"2026-12-31T22:30:53.890Z","list":[
+{"updated":"2026-12-31T22:40:33.189Z","season":2026,"injuries":{"updated":"2026-12-31T22:40:33.189Z","list":[
 {"id":1091477603,"team":"ATL","name":"Henri Veesaar","status":"season","back":"","game":"","part":"nose"},
 {"id":56677806,"team":"ATL","name":"Mouhamed Gueye","status":"out","back":"2027-01-12","game":"","part":"eye"},
 {"id":1057263194,"team":"CHA","name":"Kon Knueppel","status":"out","back":"2027-01-08","game":"","part":"hamstring"},
@@ -100,7 +100,7 @@
 {"id":2189,"team":"GSW","name":"Gary Payton II","status":"gtd","back":"2027-01-03","game":"","part":"knee"},
 {"id":140,"team":"HOU","name":"Kevin Durant","status":"gtd","back":"2027-01-02","game":"","part":"rest"},
 {"id":458,"team":"HOU","name":"Fred VanVleet","status":"gtd","back":"2027-01-02","game":"","part":"knee"},
-{"id":1091465658,"team":"LAC","name":"Baba Miller","status":"out","back":"2027-01-02","game":"","part":"foot"},
+{"id":1091465658,"team":"LAC","name":"Baba Miller","status":"gtd","back":"2027-01-02","game":"","part":"foot"},
 {"id":1091904403,"team":"MIA","name":"Tre Donaldson","status":"out","back":"","game":"2027-01-01","part":""},
 {"id":1057846206,"team":"MIA","name":"Vladislav Goldin","status":"out","back":"","game":"2027-01-01","part":""},
 {"id":17895858,"team":"LAL","name":"Quentin Grimes","status":"gtd","back":"","game":"2027-01-01","part":"finger"},
@@ -120,7 +120,7 @@
 {"id":1057846535,"team":"UTA","name":"Chucky Hepburn","status":"gtd","back":"2027-01-03","game":"","part":"hamstring"},
 {"id":1091463115,"team":"SAS","name":"Maliq Brown","status":"gtd","back":"2027-01-01","game":"","part":"back"},
 {"id":191,"team":"MIA","name":"Tim Hardaway Jr.","status":"gtd","back":"2027-01-01","game":"2027-01-01","part":"illness"},
-{"id":19465326,"team":"ATL","name":"Jock Landale","status":"out","back":"2027-01-03","game":"","part":"knee"},
+{"id":19465326,"team":"ATL","name":"Jock Landale","status":"gtd","back":"2027-01-03","game":"","part":"knee"},
 {"id":1094002723,"team":"NOP","name":"Malik Dia","status":"out","back":"","game":"2027-01-01","part":""},
 {"id":1028026717,"team":"NOP","name":"AJ Johnson","status":"out","back":"","game":"2027-01-01","part":""},
 {"id":17896024,"team":"NOP","name":"Herbert Jones","status":"gtd","back":"2027-01-01","game":"2027-01-01","part":"ankle"},
