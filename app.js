@@ -1,5 +1,5 @@
 // 畫面：讀 data/games.json，依照「目前選了什麼」（state）重畫頁面
-import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, powerTable, withWithout, FEW, watchScore, starList, STARS, projectSeason, firstRound, restSchedule, SEASON, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, reflected, settle, legsOf, slipNeed, sameName, feedKey, findFeed, syncHurt, TRADED, fillHurt, playerFinder, estimateDpm, readDpms, addDpms, dpmFinder } from './stats.js?v=51';
+import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, powerTable, withWithout, FEW, watchScore, starList, STARS, projectSeason, firstRound, formList, HOT, restSchedule, SEASON, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, reflected, settle, legsOf, slipNeed, sameName, feedKey, findFeed, syncHurt, TRADED, fillHurt, playerFinder, estimateDpm, readDpms, addDpms, dpmFinder } from './stats.js?v=52';
 
 const FAV = 'nba-favs';
 const app = document.getElementById('app');
@@ -1031,10 +1031,28 @@ function playersTable() {
     ${found.length > f.more ? `<div class="row left"><button data-plmore="1">再顯示 50 人</button></div>` : ''}`;
 }
 
+// 近期爆發榜：和自己平常比，變化夠大才列出來
+function hotPage() {
+  if (!whole) return noPower();
+  const time = new Map(games.map((g) => [g.id, g.time])), all = formList(players().filter(active), (id) => time.get(id));
+  const both = (k) => (x) => { const [name, val, show] = COLS[k]; return `<td>${show(val(x.now))}<br><small>平常 ${show(val(x.base))}</small></td>`; };
+  const tags = (x) => [x.rest >= HOT.rest ? `中間停了 ${x.rest} 天` : '', x.more >= HOT.min ? '上場變多' : x.more <= -HOT.min ? '上場變少' : '', x.p.tg < x.p.gp && x.p.tg <= 10 ? '剛換隊' : ''].filter(Boolean).map((t) => `<span class="tag">${t}</span>`).join('');
+  const row = (x, i) => `<tr class="${isFav(x.p.team) ? 'hl' : ''}"><th scope="row"><span class="rank">${i + 1}</span>${playerLink(x.p)}${hurtTag(x.p)}${tags(x)}</th><td><b>${gapText('pts', x.change, 0)}</b></td>${['pts', 'reb', 'ast', 'fg', 'min'].map((k) => both(k)(x)).join('')}<td>${TEAMS[x.p.team] ? teamLink(x.p.team) : esc(x.p.team)}</td></tr>`;
+  const part = (title, list, none) => `<section><h2>${title}</h2>${list.length ? `<div class="card scroll"><table class="wide pl hot"><thead><tr>${['球員', '表現變化', '得分', '籃板', '助攻', '命中率', '分鐘', '球隊'].map((t) => `<th scope="col">${t}</th>`).join('')}</tr></thead><tbody>${list.map(row).join('')}</tbody></table></div>` : `<p class="note">${none}</p>`}</section>`;
+  return `${part('突然變好', all.filter((x) => x.change >= HOT.gap).slice(0, 10), '目前沒有人比平常好很多。')}
+    ${part('突然變差', all.filter((x) => x.change <= -HOT.gap).reverse().slice(0, 10), '目前沒有人比平常差很多。')}
+    <p class="foot">大字是最近 5 場的場均，小字「平常」是本季在這 5 場以前的場均。「表現變化」是把得分、籃板、助攻、抄截、阻攻加起來，再扣掉失誤、投籃沒進和罰球沒進，比平常每場多或少幾分；已經換算成一樣的上場時間，所以單純多打幾分鐘不會上榜。</p>
+    <p class="foot">只列兩週內有上場、平常每場至少打 ${HOT.baseMin} 分鐘、最近至少 ${HOT.nowMin} 分鐘、之前打過 ${HOT.base} 場以上的球員，變化超過 ${HOT.gap} 分才上榜，各取前 10 名。「中間停了幾天」可能是受傷或輪休，剛回來的表現先別當真。5 場很短，運氣成分大：用本季較早的比賽試算，上榜的人接下來 5 場平均只剩約三成的變化，多數會慢慢回到平常水準。</p>`;
+}
+
 function playersPage() {
   if (!players().length) return '<h1>球員數據</h1><p class="note">下一次自動更新完成後，這裡就會出現球員數據。</p>';
-  const f = state.pl;
+  const f = state.pl, tabs = `<div class="days view">${[['rank', '球員排行'], ['hot', '近期爆發榜']].map(([v, t]) => { const on = (f.tab || 'rank') === v; return `<button id="tab-${v}" class="${on ? 'on' : ''}" aria-pressed="${on}" data-pltab="${v}">${t}</button>`; }).join('')}</div>`;
+  if (f.tab === 'hot') return `<div class="head"><div><h1>近期爆發榜</h1><p>最近 5 場和平常的自己比，看誰突然變好、誰突然變差。點名字看他每場的表現</p></div></div>
+    ${tabs}
+    ${hotPage()}`;
   return `<div class="head"><div><h1>球員數據</h1><p>點球員名字看他每場的表現和走勢。例行賽場均，每次更新自動計算；累計正負值是加總，不是場均</p></div></div>
+    ${tabs}
     <div class="card pad plform"><label>搜尋球員<input id="pl-q" type="search" placeholder="英文名字，例如 Doncic" autocomplete="off" value="${esc(f.q)}"></label>
       <label>球隊<select id="pl-team"><option value="all">全部球隊</option>${IDS.map((id) => `<option value="${id}" ${f.team === id ? 'selected' : ''}>${nameOf(id)}</option>`).join('')}</select></label>
       <label>期間<select id="pl-span">${[[0, '本季'], [10, '最近 10 場'], [5, '最近 5 場']].map(([v, t]) => `<option value="${v}" ${f.span === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
@@ -1298,6 +1316,7 @@ function press(b) {
   }
   if (d.plsort) { Object.assign(state.pl, { sort: d.plsort, more: 50 }); render(); return; }
   if (d.view) { state.view = d.view; if ((['sos', 'power', 'po'].includes(d.view)) && historyFailed) { historyFailed = false; loadHistory(); } render(); return; }
+  if (d.pltab) { state.pl.tab = d.pltab; if (historyFailed) { historyFailed = false; loadHistory(); } render(); return; }
   if (d.plmore) { state.pl.more += 50; render(); return; }
   if (d.leg) { addLeg(gameOf(+b.closest('.bet').dataset.gameId), d.leg); return; }
   if (d.unleg) { slip = slip.filter((x) => x.game !== +d.unleg); saveSlip(); render(); return; }

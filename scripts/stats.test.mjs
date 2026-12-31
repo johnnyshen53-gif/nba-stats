@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { settle, buildPredictions, powerTable, withWithout, watchScore, starList, buildStats, projectSeason, seriesWin, firstRound, IDS } from '../stats.js';
+import { settle, buildPredictions, powerTable, withWithout, watchScore, starList, buildStats, projectSeason, seriesWin, firstRound, formList, IDS } from '../stats.js';
 
 const completed = { id: 101, home: 'BOS', away: 'NYK', hs: 112, as: 105, final: true };
 const pending = { id: 102, home: 'BOS', away: 'NYK', final: false };
@@ -111,4 +111,17 @@ test('晉級機率：每次模擬剛好 8、4、2、1 隊往前走，而且越�
   const out = Object.values(projectSeason(games, buildStats(games), buildPredictions(games), 50)), total = (k) => out.reduce((n, t) => n + t[k], 0);
   for (const [k, n] of [['second', 8], ['semis', 4], ['finals', 2], ['champ', 1]]) assert.ok(Math.abs(total(k) - n) < 1e-9, k);
   for (const t of out) assert.ok(t.playoffs >= t.second && t.second >= t.semis && t.semis >= t.finals && t.finals >= t.champ);
+});
+
+test('近期爆發榜：平常不含最近 5 場；只是多打幾分鐘不算進步；場次或時間太少不列；看得出中間停賽', () => {
+  // 每場 [編號, 分鐘, 投進, 出手, 三分進, 三分出手, 罰球進, 罰球出手, 進攻籃板, 籃板, 助攻, 抄截, 阻攻, 失誤, 得分, 正負值]
+  const game = (id, min, pts) => [id, min, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, pts, 0];
+  const make = (id, n, min, pts, min5, pts5) => ({ id, gp: n + 5, min: n * min + 5 * min5, pts: n * pts + 5 * pts5, ...Object.fromEntries(['fgm', 'fga', 'ftm', 'fta', 'reb', 'ast', 'stl', 'blk', 'tov'].map((k) => [k, 0])), r: [...Array(5).fill(0).map((_, i) => game(i, min, pts)), ...Array(5).fill(0).map((_, i) => game(i + 5, min5, pts5))] });
+  const day = (id) => new Date(Date.UTC(2026, 10, 1 + id * 2 + (id >= 5 ? 20 : 0))).toISOString();
+  const out = formList([make(1, 10, 30, 15, 30, 25), make(2, 10, 24, 12, 36, 18), make(3, 9, 30, 15, 30, 25), make(4, 10, 15, 8, 30, 20), make(5, 10, 30, 20, 30, 10), make(6, 10, 30, 20, 10, 10)], day);
+  assert.deepEqual(out.map((x) => x.p.id), [1, 2, 5]);
+  assert.ok(Math.abs(out[0].change - 10) < 1e-9 && Math.abs(out[1].change) < 1e-9 && Math.abs(out[2].change + 10) < 1e-9);
+  assert.equal(out[1].more, 12);
+  assert.equal(out[0].base.pts / out[0].base.gp, 15);
+  assert.equal(out[0].rest, 22);
 });
