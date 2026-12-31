@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 
 const KEY = process.env.BALLDONTLIE_API_KEY;
 const BASE = process.env.API_BASE || 'https://api.balldontlie.io/v1';
-const WAIT_MS = Number(process.env.WAIT_MS || 13000);
+const WAIT_MS = Number(process.env.WAIT_MS || 1500); // 付費方案一分鐘可以問 60 次；太快時 ask() 會自動等久一點再試
 const SEASONS = (process.env.SEASONS || '2023,2024,2025')
   .split(',').map((x) => Number(x.trim())).filter((x) => Number.isInteger(x) && x >= 2000 && x <= 2100);
 
@@ -56,7 +56,8 @@ async function fetchAll(season, seasonType) {
     const response = await ask('games', params);
     all.push(...(response.data || []));
     const next = response.meta?.next_cursor ?? null;
-    if (next === cursor) throw new Error('API cursor 沒有前進，停止避免無限迴圈。');
+    // 只有一頁時 next 和 cursor 都是 null，屬於正常結束；拿到同一個頁碼才是卡住
+    if (next != null && next === cursor) throw new Error('API cursor 沒有前進，停止避免無限迴圈。');
     cursor = next;
   } while (cursor != null);
   return all;
@@ -65,6 +66,8 @@ async function fetchAll(season, seasonType) {
 function normalize(game) {
   const final = game.status_state ? game.status_state === 'final' : game.status === 'Final';
   if (!final || game.postponed) return null;
+  // 季中錦標賽冠軍戰、季後賽不算例行賽，和 update.mjs 的 counts 規則相同
+  if (game.postseason || /^(championship|finals?)$/i.test(game.ist_stage || '')) return null;
   const away = game.visitor_team?.abbreviation;
   const home = game.home_team?.abbreviation;
   if (!away || !home || !Number.isFinite(game.visitor_team_score) || !Number.isFinite(game.home_team_score)) return null;
