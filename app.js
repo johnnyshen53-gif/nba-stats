@@ -1,5 +1,5 @@
 // 畫面：讀 data/games.json，依照「目前選了什麼」（state）重畫頁面
-import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, projectSeason, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, reflected, settle, legsOf, slipNeed, sameName, feedKey, findFeed, syncHurt, TRADED, fillHurt, playerFinder, estimateDpm, readDpms, addDpms, dpmFinder } from './stats.js?v=34';
+import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, projectSeason, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, reflected, settle, legsOf, slipNeed, sameName, feedKey, findFeed, syncHurt, TRADED, fillHurt, playerFinder, estimateDpm, readDpms, addDpms, dpmFinder } from './stats.js?v=35';
 
 const FAV = 'nba-favs';
 const app = document.getElementById('app');
@@ -82,6 +82,7 @@ const outsOf = (g) => sheet.games[g.id]?.outs || [];
 const STATUS = { out: '確定缺陣', gtd: '出賽存疑', season: '本季報銷' };
 const HURT = 'nba-injury';
 const readHurt = () => { try { const a = JSON.parse(localStorage.getItem(HURT)); return Array.isArray(a) ? a.filter((x) => TEAMS[x?.team]) : []; } catch { return []; } };
+let adding = false; // 新增球員的表單有沒有展開，重畫時才不會自己收起來
 let hurt = readHurt(), editing = null, draft = null; // draft：從自動名單帶進表單、還沒存的球員
 const feed = () => info.injuries?.list || [];
 const PARTS = { knee: '膝蓋', ankle: '腳踝', hamstring: '大腿後肌', back: '背部', shoulder: '肩膀', calf: '小腿', foot: '腳掌', hip: '髖部', groin: '鼠蹊', quad: '大腿前側', quadriceps: '大腿前側', thigh: '大腿', achilles: '阿基里斯腱', wrist: '手腕', hand: '手', finger: '手指', thumb: '拇指', elbow: '手肘', toe: '腳趾', neck: '頸部', concussion: '腦震盪', illness: '生病', personal: '個人因素', rest: '輪休', suspension: '禁賽', heel: '腳跟', leg: '腿部', rib: '肋骨', ribs: '肋骨', oblique: '側腹', face: '臉部', eye: '眼睛', nose: '鼻子', adductor: '內收肌', abdomen: '腹部', abdominal: '腹部', forearm: '前臂', tibia: '脛骨', shin: '小腿骨', plantar: '足底', conditioning: '體能調整', 'not injury related': '非受傷' };
@@ -186,6 +187,8 @@ function dpmBox() {
       ${dpms.length ? '<div class="row left"><button id="dpm-clear" data-dpmclear="1">清除貼上的 DPM</button></div>' : ''}</details></section>`;
 }
 
+const focusHurt = () => document.getElementById(document.getElementById('hurt-add').open ? 'h-name' : 'h-open').focus(); // 表單收起來時，改停在標題上
+
 function injuryPage() {
   const today = dayOf(Date.now()), e = hurt.find((x) => x.id === editing) || draft || {};
   const field = (key, label, attrs, hint = '') => `<label>${label}<input id="h-${key}" name="${key}" ${attrs} value="${esc(e[key] ?? (key === 'since' && !editing ? today : ''))}">${hint ? `<small>${hint}</small>` : ''}</label>`;
@@ -200,20 +203,20 @@ function injuryPage() {
   };
   const list = [...hurt].sort((a, b) => IDS.indexOf(a.team) - IDS.indexOf(b.team) || (a.back || '9').localeCompare(b.back || '9'));
   return `<div class="head"><div><h1>傷兵名單</h1><p>${info.injuries ? `自動更新：${stamp(info.injuries.updated)}。出賽狀態會自動改，復出日有新消息才改，沒填 DPM 的球員先用貼上的 DPM，沒貼過就用估計值` : '輸入預計復出日，網站會算出會缺席幾場，並帶進評分表'}</p></div></div>
-    <section><h2>${editing ? '編輯球員' : '新增球員'}</h2><form id="hurt-form" class="card pad hform">
+    <section><h2>目前名單</h2>${list.length ? `<div class="card scroll"><table class="wide sm hurt"><thead><tr><th scope="col">球隊</th><th scope="col" class="tl">球員</th>${['開始缺陣', '預計復出', '預計缺席', '每場再少', '更新', '操作'].map((t) => `<th scope="col">${t}</th>`).join('')}</tr></thead><tbody>${list.map(row).join('')}</tbody></table></div>` : '<p class="note">還沒有資料。按下面的「新增球員」輸入第一名，就會看到他預計缺席幾場。</p>'}</section>
+    <section><details id="hurt-add" class="card pad paste" ${adding || editing || draft ? 'open' : ''}><summary id="h-open">${editing ? '編輯球員' : '新增球員'}</summary><form id="hurt-form" class="hform">
       <label>球隊<select id="h-team" name="team">${['東區', '西區'].map((c) => `<optgroup label="${c}">${IDS.filter((id) => TEAMS[id][1] === c).map((id) => `<option value="${id}" ${id === (e.team || state.favs[0]) ? 'selected' : ''}>${nameOf(id)}</option>`).join('')}</optgroup>`).join('')}</select></label>
       ${field('name', '球員', 'type="text" maxlength="30" required autocomplete="off"')}${field('reason', '傷勢（選填）', 'type="text" maxlength="40" placeholder="例如 膝蓋" autocomplete="off"')}
       <label>狀態<select id="h-status" name="status">${Object.entries(STATUS).map(([k, t]) => `<option value="${k}" ${k === (e.status || 'out') ? 'selected' : ''}>${t}</option>`).join('')}</select><small>出賽存疑不會影響評分</small></label>
       ${field('since', '開始缺陣日（選填）', 'type="date"', '第一場沒打的日期')}${field('back', '預計復出日', 'type="date"', '不知道就留空白')}
       ${field('dpm', 'DPM（選填）', 'type="number" min="-15" max="15" step="0.1" inputmode="decimal"')}${field('min', '平均分鐘（選填）', 'type="number" min="0" max="48" step="0.1" inputmode="decimal"')}${field('gp', '本季出賽場數（選填）', 'type="number" min="0" max="82" step="1" inputmode="numeric"', '季中缺過好幾段的要填')}
       <div class="row left"><button id="h-save" class="on" type="submit">${editing ? '儲存修改' : '加入名單'}</button>${editing || draft ? '<button id="h-cancel" type="button" data-hcancel="1">取消</button>' : ''}</div><p id="h-msg" class="err" role="alert"></p>
-      <p class="hint">日期請用台灣日期：美國新聞寫的日期通常要加 1 天。${players().length ? '平均分鐘、出賽場數和開始缺陣日會自動更新，DPM 不填就用貼上的或估計值。真的 DPM ' : 'DPM 和分鐘'}可到 ${DATABALLR('stats', 'Databallr 球員數據')}${players().length ? '查' : '查，兩個都填才會影響評分表'}。</p></form></section>
+      <p class="hint">日期請用台灣日期：美國新聞寫的日期通常要加 1 天。${players().length ? '平均分鐘、出賽場數和開始缺陣日會自動更新，DPM 不填就用貼上的或估計值。真的 DPM ' : 'DPM 和分鐘'}可到 ${DATABALLR('stats', 'Databallr 球員數據')}${players().length ? '查' : '查，兩個都填才會影響評分表'}。</p></form></details></section>
     <section><details class="card pad paste" ${pasted ? 'open' : ''}><summary>貼上整份名單（一次匯入多人）</summary>
       <label for="h-paste">從表格複製後貼上，欄位順序：球隊、球員、傷勢、狀態與復出時間（前面多一欄類別也可以）</label><textarea id="h-paste" rows="6">${esc(pasted?.text || '')}</textarea>
       <label class="check"><input id="h-us" type="checkbox" ${pasted?.us === false ? '' : 'checked'}> 名單寫的是美國日期（自動加 1 天）</label>
       <div class="row left"><button id="h-read" data-hread="1">檢查內容</button>${pasted?.rows.length ? `<button id="h-import" class="on" data-himport="1">匯入 ${pasted.rows.length} 人</button>` : ''}</div>
       ${pasted ? `<p aria-live="polite">讀到 ${pasted.rows.length} 人${pasted.bad.length ? `，<b class="neg">看不懂 ${pasted.bad.length} 行</b>：${pasted.bad.slice(0, 3).map((t) => esc(t.slice(0, 40))).join('；')}` : ''}。請確認下面的狀態和日期，再按匯入。</p><ul>${pasted.rows.map((x) => `<li>${nameOf(x.team)} <b>${esc(x.name)}</b>：${STATUS[x.status]}${x.status === 'season' ? '' : x.back ? `，預計 ${short(x.back)} 復出` : '，復出時間未定'}</li>`).join('')}</ul>` : ''}</details></section>
-    <section><h2>目前名單</h2>${list.length ? `<div class="card scroll"><table class="wide sm hurt"><thead><tr><th scope="col">球隊</th><th scope="col" class="tl">球員</th>${['開始缺陣', '預計復出', '預計缺席', '每場再少', '更新', '操作'].map((t) => `<th scope="col">${t}</th>`).join('')}</tr></thead><tbody>${list.map(row).join('')}</tbody></table></div>` : '<p class="note">還沒有資料。輸入第一名球員，就會看到他預計缺席幾場。</p>'}</section>
     ${dpmBox()}
     ${othersBox()}
     <p class="foot">「每場再少」已扣掉球隊成績反映過的部分：缺席越久，要再扣的越少。自己填的名單和貼上的 DPM 只存在這個瀏覽器，朋友看不到；在模擬頁開啟自動存檔後，會一起存進檔案。復出日是預估，開賽前請再確認官方名單。</p>`;
@@ -262,7 +265,7 @@ function saveInjury(form) {
   const f = findFeed(feed(), item);
   if (f) item.fed = feedKey(f); // 記下目前的自動名單，之後有新消息才會改掉自己填的內容
   hurt = [...hurt.filter((x) => x.id !== item.id), item]; editing = draft = null;
-  saveHurt(); render(); document.getElementById('h-name').focus();
+  saveHurt(); render(); focusHurt();
 }
 
 // 換算器每一列：{ team, pid 傷兵名單裡的編號（'other' 表示自己輸入）, name, dpm, min }
@@ -686,7 +689,7 @@ function detail(g) {
   if (g.final && pred.home.has(g.id)) body += `<details class="late" ${lateOpen === g.id ? 'open' : ''} data-late="${g.id}"><summary>補記這場的真錢投注</summary>${betBox(g)}${slipBox()}</details>`;
   return `<div class="detail"><div class="card"><div class="score" style="background:${c}">
       <div><small>客隊　${rec(g.away)}</small><strong>${nameOf(g.away)}</strong></div><div class="big">${mid}</div><div class="r"><small>主隊　${rec(g.home)}</small><strong>${nameOf(g.home)}</strong></div>
-    </div><div class="body">${body}</div></div>${boxCard(g)}</div>`;
+    </div><div class="body">${body}</div></div>${boxCard(g)}<button class="tolist" data-tolist="1">回到比賽列表</button></div>`;
 }
 
 // 國際賠率（The Odds API，歐洲各家平均）。沒有資料，或未開打卻超過一天沒更新，就不顯示
@@ -777,7 +780,7 @@ const END_NOTE = '把剩下的例行賽照預測勝率模擬 3000 次算出來�
 
 function endTable(conf) {
   const rows = Object.values(ending()).filter((t) => TEAMS[t.id][1] === conf).sort((a, b) => b.avg - a.avg);
-  return `<section><h2>賽季末預估</h2><div class="card scroll"><table class="wide"><thead><tr>${['球隊', '目前', '預估戰績', '勝場常見範圍', '前 6 名', '附加賽', '進季後賽'].map((x) => `<th scope="col">${x}</th>`).join('')}</tr></thead><tbody>
+  return `<section><h2>賽季末預估</h2><div class="card scroll"><table class="wide fix"><thead><tr>${['球隊', '目前', '預估戰績', '勝場常見範圍', '前 6 名', '附加賽', '進季後賽'].map((x) => `<th scope="col">${x}</th>`).join('')}</tr></thead><tbody>
     ${rows.map((t, i) => `<tr class="${isFav(t.id) ? 'hl' : ''}"><th scope="row"><span class="rank">${i + 1}</span>${teamLink(t.id)}</th><td>${stats[t.id].w} 勝 ${stats[t.id].l} 敗</td><td><b>${t.w} 勝 ${t.l} 敗</b></td><td>${t.low} 到 ${t.high}</td><td>${odd(t.top6)}</td><td>${odd(t.playin)}</td><td><b>${odd(t.playoffs)}</b></td></tr>`).join('')}</tbody></table></div></section>
     <p class="foot">${END_NOTE}「附加賽」是排在第 7 到 10 名的機率，「進季後賽」已經包含打贏附加賽的情況。從本季較早的日期試算，之後約 12 到 23 場的勝場，平均每隊差約 2 場；離球季結束越久，誤差會越大。</p>`;
 }
@@ -786,7 +789,7 @@ function teamsPage() {
   const conf = state.conf || (state.favs[0] ? TEAMS[state.favs[0]][1] : '東區');
   const rows = standings(stats, conf);
   const tab = (c) => { const n = state.favs.filter((id) => TEAMS[id][1] === c).length; return `<button id="c-${c}" class="${c === conf ? 'on' : ''}" aria-pressed="${c === conf}" data-conf="${c}">${c}${n ? `（我的 ${n} 隊）` : ''}</button>`; };
-  const part = (name, list) => `<section><h2>${name}</h2><div class="card scroll"><table class="wide"><thead><tr>${['球隊', '勝', '敗', '勝率', '勝差', '場均得分', '場均失分', '淨勝分', '近十場'].map((x) => `<th scope="col">${x}</th>`).join('')}</tr></thead><tbody>
+  const part = (name, list) => `<section><h2>${name}</h2><div class="card scroll"><table class="wide fix"><thead><tr>${['球隊', '勝', '敗', '勝率', '勝差', '場均得分', '場均失分', '淨勝分', '近十場'].map((x) => `<th scope="col">${x}</th>`).join('')}</tr></thead><tbody>
     ${list.map((t) => `<tr class="${isFav(t.id) ? 'hl' : ''}"><th scope="row"><span class="rank">${t.rank}</span>${teamLink(t.id)}</th><td>${t.w}</td><td>${t.l}</td><td><b>${pct(t.pct)}</b></td><td>${t.gb ? t.gb.toFixed(1) : '—'}</td><td>${t.ppg.toFixed(1)}</td><td>${t.opp.toFixed(1)}</td><td class="${t.net < 0 ? 'neg' : 'pos'}">${t.net < 0 ? '−' : '+'}${Math.abs(t.net).toFixed(1)}</td><td>${t.w10} 勝 ${t.l10} 敗</td></tr>`).join('')}</tbody></table></div></section>`;
   return `<div class="head"><div><h1>${conf}戰績排名</h1><p>點球隊名稱看詳細數據。前 6 名直接進季後賽，第 7 到 10 名要先打附加賽</p></div><div class="days">${tab('東區')}${tab('西區')}</div></div>
     <div class="days view">${[[false, '目前排名'], [true, '賽季末預估']].map(([v, t]) => `<button id="end-${v}" class="${state.end === v ? 'on' : ''}" aria-pressed="${state.end === v}" data-end="${v}">${t}</button>`).join('')}</div>
@@ -974,6 +977,12 @@ app.addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b) { if (state.open && !e.target.closest('.panel')) { state.open = false; if (!e.target.closest('a,input,select,label')) render(); } return; }
   const d = b.dataset;
+  if (d.tolist) { // 手機上看完詳細內容，回到清單裡剛才那一場
+    const on = document.querySelector('.list [aria-pressed="true"]');
+    on.focus({ preventScroll: true });
+    on.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    return;
+  }
   if (d.plsort) { Object.assign(state.pl, { sort: d.plsort, more: 50 }); render(); return; }
   if (d.end) { state.end = d.end === 'true'; render(); return; }
   if (d.plmore) { state.pl.more += 50; render(); return; }
@@ -989,7 +998,7 @@ app.addEventListener('click', (e) => {
   if (d.himport) { importPaste(); return; }
   if (d.dpmclear) { if (!confirm(`確定清除貼上的 ${dpms.length} 名球員 DPM 嗎？自己填的 DPM 和傷兵名單不受影響。`)) return; setDpms([]); dpmMsg = null; saveDpms(); render(); return; }
   if (d.hadd) { const f = feed().find((y) => y.id === +d.hadd); editing = null; draft = { ...f, reason: partText(f.part), since: '', back: f.back || (f.game && f.status === 'out' ? shift(f.game, 1) : '') }; delete draft.id; draft = fillHurt([draft], players(), games).list[0]; render(); document.getElementById('h-dpm').focus(); return; }
-  if (d.hedit || d.hcancel) { draft = null; editing = d.hedit ? +d.hedit : null; render(); document.getElementById('h-name').focus(); return; }
+  if (d.hedit || d.hcancel) { draft = null; editing = d.hedit ? +d.hedit : null; render(); focusHurt(); return; }
   if (d.backup) { backupAction(d.backup); return; }
   if (d.wipe) { const real = d.wipe === 'real', name = real ? '真錢' : '模擬'; if (!confirm(`確定清除全部${name}投注紀錄嗎？${real ? '模擬' : '真錢'}紀錄和傷兵名單不受影響。${backup.state === 'on' ? `存檔裡的${name}紀錄也會一起清空。` : ''}清除後無法復原，想保留請先匯出。`)) return; sim.bets = sim.bets.filter((b) => isReal(b) !== real); saveSim(); }
   if (d.addout || d.delout) {
@@ -1022,6 +1031,11 @@ app.addEventListener('click', (e) => {
     if (box.getBoundingClientRect().top > document.querySelector('.list').getBoundingClientRect().bottom - 1) box.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   }
 });
+app.addEventListener('click', (e) => { if (e.target.closest('#h-open')) adding = !document.getElementById('hurt-add').open; });
+// 表格比畫面寬時，才顯示「可以左右滑」
+const markWide = () => document.querySelectorAll('.scroll').forEach((x) => x.classList.toggle('more', x.scrollWidth > x.clientWidth + 1));
+new MutationObserver(markWide).observe(app, { childList: true, subtree: true });
+addEventListener('resize', markWide);
 app.addEventListener('submit', (e) => { if (e.target.id === 'hurt-form') { e.preventDefault(); saveInjury(e.target); } });
 app.addEventListener('input', (e) => {
   const t = e.target;
