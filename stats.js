@@ -130,6 +130,24 @@ export function powerTable(track, span = 10) {
   return rows.sort((a, b) => b.change - a.change);
 }
 
+// 缺陣影響：同一隊「他有打」和「他沒打」的比賽分開算
+// rows：他本季有上場的比賽，依時間排序，每筆 { g, team }。只從他最近一次加入這隊後的第一場算起，換隊前和還沒來的比賽都不算缺陣
+export function withWithout(games, stats, team, rows) {
+  let i = rows.length;
+  while (i && rows[i - 1].team === team) i--;
+  const here = rows.slice(i);
+  if (!here.length) return null;
+  const played = new Set(here.map((x) => x.g.id)), from = here[0].g.time;
+  const all = games.filter((g) => g.final && g.counts && (g.ab || played.has(g.id)) && g.time >= from && (g.home === team || g.away === team)); // 沒有 ab＝球員數據還沒到，不能當成缺陣
+  const total = (list) => {
+    const n = list.length, me = list.map((g) => g.home === team ? { diff: g.hs - g.as, foe: g.away } : { diff: g.as - g.hs, foe: g.home }), w = me.filter((x) => x.diff > 0).length;
+    return { n, w, l: n - w, pct: n ? w / n : 0, diff: n ? sum(me.map((x) => x.diff)) / n : 0, foe: n ? sum(me.map((x) => stats[x.foe].pct)) / n : 0 };
+  };
+  const on = total(all.filter((g) => played.has(g.id))), off = total(all.filter((g) => !played.has(g.id)));
+  return { on, off, gap: on.diff - off.diff, few: Math.min(on.n, off.n) < FEW };
+}
+export const FEW = 10; // 有打或沒打不到 10 場，只能參考
+
 // 賽季末預估：把剩下的例行賽照賽前勝率模擬很多次，統計每隊最後的勝場和名次
 // DRIFT：每次模擬時讓各隊實力隨機高低一點，代表之後的傷兵、交易和狀態變化（本季回測，80% 範圍約有 82% 命中）
 const DRIFT = 60;

@@ -357,3 +357,6 @@ tbody .team { display: inline-flex; align-items: center; min-height: 43px; }
 .spark { display: block; width: 130px; height: 32px; margin-left: auto; overflow: visible; }
 .spark polyline { fill: none; stroke: #2563EB; stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .spark line { stroke: #94A3B8; stroke-width: 1; vector-effect: non-scaling-stroke; }
+
+/* 缺陣影響 */
+.pad.say { color: var(--ink); padding-bottom: 12px; }

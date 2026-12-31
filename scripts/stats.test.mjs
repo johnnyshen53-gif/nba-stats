@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { settle, buildPredictions, powerTable, buildStats, projectSeason, IDS } from '../stats.js';
+import { settle, buildPredictions, powerTable, withWithout, buildStats, projectSeason, IDS } from '../stats.js';
 
 const completed = { id: 101, home: 'BOS', away: 'NYK', hs: 112, as: 105, final: true };
 const pending = { id: 102, home: 'BOS', away: 'NYK', final: false };
@@ -49,4 +49,24 @@ test('賽季末預估算得出來：每隊都有結果，每次模擬剛好 16 �
   const out = projectSeason(games, buildStats(games), buildPredictions(games), 50);
   assert.equal(Object.keys(out).length, 30);
   assert.ok(Math.abs(Object.values(out).reduce((n, t) => n + t.playoffs, 0) - 16) < 1e-9);
+});
+
+test('缺陣影響：換隊前、第一次上場前、數據還沒到的比賽都不算缺陣', () => {
+  const g = (id, day, home, away, hs, as, more) => ({ id, time: `2026-11-${day}T10:00:00Z`, home, away, hs, as, final: true, counts: true, ab: [1], aq: [0, 0, 0, 0], hq: [0, 0, 0, 0], ...more });
+  const games = [
+    g(1, '01', 'LAL', 'NYK', 90, 80), // 他還在 BOS，不算湖人缺陣
+    g(2, '02', 'BOS', 'NYK', 90, 80),
+    g(3, '05', 'LAL', 'NYK', 100, 90), // 有打 +10
+    g(4, '07', 'NYK', 'LAL', 100, 94), // 沒打 −6
+    g(5, '09', 'LAL', 'BOS', 104, 100), // 有打 +4
+    g(6, '11', 'LAL', 'BOS', 80, 100, { ab: undefined }), // 數據還沒到
+    g(7, '12', 'LAL', 'BOS', 80, 100, { counts: false }),
+  ];
+  const row = (i, team) => ({ g: games[i], team });
+  const x = withWithout(games, buildStats(games), 'LAL', [row(1, 'BOS'), row(2, 'LAL'), row(4, 'LAL')]);
+  assert.deepEqual([x.on.w, x.on.l, x.on.diff], [2, 0, 7]);
+  assert.deepEqual([x.off.w, x.off.l, x.off.diff], [0, 1, -6]);
+  assert.equal(x.gap, 13);
+  assert.equal(x.few, true);
+  assert.equal(withWithout(games, buildStats(games), 'NYK', [row(2, 'LAL')]), null);
 });
