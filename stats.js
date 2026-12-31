@@ -148,6 +148,17 @@ export function withWithout(games, stats, team, rows) {
 }
 export const FEW = 10; // 有打或沒打不到 10 場，只能參考
 
+// 看球推薦：滿分 100 = 接近程度 40 + 兩隊實力 30 + 球星 30。只管好不好看，和誰會贏無關
+// p：主隊賽前勝率（五五波 40 分，一面倒到 85% 以上 0 分）；ratings：兩隊實力分（平均 1400 以下 0 分，1650 以上 30 分）；stars：預計會上場的球星人數（4 人以上 30 分）
+export function watchScore(p, ratings, stars) {
+  const part = (v) => Math.max(0, Math.min(1, v));
+  const close = 40 * part(1 - Math.abs(p - 0.5) / 0.35), strong = 30 * part((sum(ratings) / 2 - 1400) / 250), star = 30 * part(stars / 4);
+  return { close, strong, star, total: Math.round(close + strong + star) };
+}
+export const STARS = 30;
+// 球星：場均得分＋籃板＋助攻最高的 30 人，至少出賽 5 場
+export const starList = (players) => players.filter((p) => p.gp >= 5).map((p) => ({ p, v: (p.pts + p.reb + p.ast) / p.gp })).sort((a, b) => b.v - a.v).slice(0, STARS).map((x) => x.p);
+
 // 賽季末預估：把剩下的例行賽照賽前勝率模擬很多次，統計每隊最後的勝場和名次
 // DRIFT：每次模擬時讓各隊實力隨機高低一點，代表之後的傷兵、交易和狀態變化（本季回測，80% 範圍約有 82% 命中）
 const DRIFT = 60;

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { settle, buildPredictions, powerTable, withWithout, buildStats, projectSeason, IDS } from '../stats.js';
+import { settle, buildPredictions, powerTable, withWithout, watchScore, starList, buildStats, projectSeason, IDS } from '../stats.js';
 
 const completed = { id: 101, home: 'BOS', away: 'NYK', hs: 112, as: 105, final: true };
 const pending = { id: 102, home: 'BOS', away: 'NYK', final: false };
@@ -69,4 +69,18 @@ test('缺陣影響：換隊前、第一次上場前、數據還沒到的比賽�
   assert.equal(x.gap, 13);
   assert.equal(x.few, true);
   assert.equal(withWithout(games, buildStats(games), 'NYK', [row(2, 'LAL')]), null);
+});
+
+test('看球推薦：五五波、強隊、四位球星是滿分；一面倒又沒有球星是 0 分，主客對調分數不變', () => {
+  assert.equal(watchScore(0.5, [1650, 1700], 5).total, 100);
+  assert.equal(watchScore(0.9, [1400, 1350], 0).total, 0);
+  assert.equal(watchScore(0.3, [1500, 1600], 2).total, watchScore(0.7, [1600, 1500], 2).total);
+});
+
+test('球星名單只取場均最高的人，出賽不到 5 場不算', () => {
+  const p = (id, gp, pts) => ({ id, gp, pts, reb: 0, ast: 0 });
+  const list = starList([p(1, 4, 400), ...Array.from({ length: 40 }, (_, i) => p(i + 2, 10, 100 + i))]);
+  assert.equal(list.length, 30);
+  assert.equal(list[0].id, 41);
+  assert.ok(!list.some((x) => x.id === 1));
 });
