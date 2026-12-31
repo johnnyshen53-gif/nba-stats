@@ -17,7 +17,7 @@ test('groupGamesBySeason orders seasons and preserves season labels', () => {
   assert.deepEqual(groups.get(2024).map((g) => g.id), [1, 2]);
 });
 
-test('multi-season backtest trains only on prior seasons and tests the next season', () => {
+test('multi-season backtest trains only on prior seasons and tests the next season', async () => {
   const makeSeason = (season, startId) => Array.from({ length: 12 }, (_, i) => ({
     id: startId + i,
     season,
@@ -29,7 +29,7 @@ test('multi-season backtest trains only on prior seasons and tests the next seas
     as: i % 2 ? 90 : 100,
     hs: i % 2 ? 100 : 90,
   }));
-  const result = runMultiSeasonBacktest([...makeSeason(2023, 1), ...makeSeason(2024, 101)]);
+  const result = await runMultiSeasonBacktest([...makeSeason(2023, 1), ...makeSeason(2024, 101)]);
   assert.equal(result.singleSeason, false);
   assert.equal(result.folds.length, 1);
   assert.deepEqual(result.folds[0].trainSeasons, [2023]);
