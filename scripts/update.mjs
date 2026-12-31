@@ -105,10 +105,15 @@ for (const type of ['regular', 'ist', 'playin', 'playoffs']) {
     const counts = (type === 'regular' || type === 'ist') && !g.postseason && !cupFinal;
     const q = (side) => [1, 2, 3, 4].map((n) => g[`${side}_q${n}`]).concat([1, 2, 3].map((n) => g[`${side}_ot${n}`]).filter((x) => x != null));
     const final = g.status_state ? g.status_state === 'final' : g.status === 'Final';
+    // 進行中：status_state 是 in_progress（舊格式沒有這欄時，用 period > 0 判斷）。
+    // 即時比分另外放在 live，不寫進 as/hs，球員數據與戰績只認 final，不會被即時比分污染。
+    const live = !final && !g.postponed && (g.status_state ? g.status_state === 'in_progress' : Number(g.period) > 0);
+    const clock = /^\d{1,2}:\d{2}(\.\d)?$/.test(String(g.time || '').trim()) ? String(g.time).trim() : '';
     games.set(g.id, {
       id: g.id, time: g.datetime || `${g.date}T17:00:00.000Z`, final: final && !g.postponed, postponed: !!g.postponed, counts,
       away: g.visitor_team.abbreviation, home: g.home_team.abbreviation,
       ...(final && !g.postponed ? { as: g.visitor_team_score, hs: g.home_team_score, aq: q('visitor'), hq: q('home') } : {}),
+      ...(live ? { live: { as: g.visitor_team_score ?? 0, hs: g.home_team_score ?? 0, period: Number(g.period) || 1, clock, ...(/half/i.test(g.status || '') ? { half: true } : {}), aq: q('visitor'), hq: q('home') } } : {}),
     });
   }
 }

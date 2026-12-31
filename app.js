@@ -1,5 +1,5 @@
 // 畫面：讀 data/games.json，依照「目前選了什麼」（state）重畫頁面
-import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, projectSeason, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, reflected, settle, legsOf, slipNeed, sameName, feedKey, findFeed, syncHurt, TRADED, fillHurt, playerFinder, estimateDpm, readDpms, addDpms, dpmFinder } from './stats.js?v=35';
+import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, projectSeason, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, reflected, settle, legsOf, slipNeed, sameName, feedKey, findFeed, syncHurt, TRADED, fillHurt, playerFinder, estimateDpm, readDpms, addDpms, dpmFinder } from './stats.js?v=36';
 
 const FAV = 'nba-favs';
 const app = document.getElementById('app');
@@ -8,6 +8,10 @@ const state = { end: false, pl: { q: '', team: 'all', sort: 'pts', all: false, m
 let games = [], stats = {}, info = {}, pred = null, sheetRec = null;
 
 const timeOf = (g) => new Date(g.time).toLocaleTimeString('zh-TW', { timeZone: 'Asia/Taipei', hour: '2-digit', minute: '2-digit', hour12: false });
+// 即時比分：update.mjs 把進行中的比分放在 g.live，和終場的 as/hs 分開
+const liveOf = (g) => !g.final && !g.postponed && g.live ? g.live : null;
+const periodText = (l) => l.half ? '中場休息' : `${l.period <= 4 ? `第${'一二三四'[l.period - 1] || l.period}節` : l.period === 5 ? '延長賽' : `延長賽${l.period - 4}`}${l.clock ? ` 剩 ${l.clock}` : ''}`;
+const liveBadge = '<span class="live">LIVE</span>';
 const short = (day) => `${+day.slice(5, 7)}/${+day.slice(8)}`;
 const week = (day) => '日一二三四五六'[new Date(day + 'T00:00:00Z').getUTCDay()];
 const shift = (day, n) => { const d = new Date(day + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
@@ -661,15 +665,23 @@ function mine() {
     const res = (g) => { const [m, o] = g.home === id ? [g.hs, g.as] : [g.as, g.hs]; return `${short(dayOf(g.time))} ${vs(g)}　${m} : ${o} ${m > o ? '勝' : '敗'}`; };
     return `<div class="mine"><div class="who" style="background:${colorOf(id)}"><strong>${teamLink(id)}</strong><span>${rec(id)}</span></div>
       <div class="cell"><small>上一場</small><b>${last ? res(last) : '還沒有比賽'}</b></div>
-      <div class="cell"><small>下一場</small><b>${next ? `${short(dayOf(next.time))} ${timeOf(next)} ${vs(next)}` : '目前沒有排定'}</b></div></div>`;
+      <div class="cell"><small>下一場</small><b>${next ? liveOf(next) ? `${vs(next)}　${liveOf(next).as} : ${liveOf(next).hs}（${periodText(liveOf(next))}）` : `${short(dayOf(next.time))} ${timeOf(next)} ${vs(next)}` : '目前沒有排定'}</b></div></div>`;
   };
   return `<section><h2>我的球隊</h2><div class="card">${state.favs.map(row).join('')}</div></section>`;
 }
 
 function detail(g) {
   const c = colorOf(g.home);
-  const mid = g.final ? `${g.as} : ${g.hs}` : g.postponed ? '延期' : timeOf(g);
-  let body = `<p class="note">${g.postponed ? '這場比賽延期，新的時間確定後會自動更新。' : '比賽結束後，比分會在下一次更新時出現。'}</p>`;
+  const live = liveOf(g);
+  const mid = g.final ? `${g.as} : ${g.hs}` : live ? `${live.as} : ${live.hs}` : g.postponed ? '延期' : timeOf(g);
+  let body = `<p class="note">${g.postponed ? '這場比賽延期，新的時間確定後會自動更新。' : live ? `${liveBadge} ${periodText(live)}，比分約每半小時更新一次。` : '比賽結束後，比分會在下一次更新時出現。'}</p>`;
+  if (live && [...live.aq, ...live.hq].some((x) => x != null)) {
+    const n = Math.max(live.aq.length, live.hq.length);
+    const names = Array.from({ length: n }, (_, i) => i < 4 ? `第${'一二三四'[i]}節` : n === 5 ? '延長' : `延長${i - 3}`);
+    const line = (id, q, t) => `<tr><th scope="row">${nameOf(id)}</th>${names.map((_, i) => `<td>${q[i] ?? '—'}</td>`).join('')}<td><b>${t}</b></td></tr>`;
+    body = `<div class="scroll"><table><thead><tr><th scope="col">各節得分</th>${names.map((x) => `<th scope="col">${x}</th>`).join('')}<th scope="col">目前</th></tr></thead>
+      <tbody>${line(g.away, live.aq, live.as)}${line(g.home, live.hq, live.hs)}</tbody></table></div>` + body;
+  }
   if (!g.postponed && !g.final) body = forecastBox(g) + marketBox(g) + hurtBox(g) + sheetBox(g) + betBox(g) + slipBox() + body;
   if (g.final && [...g.aq, ...g.hq].every((x) => x != null)) {
     const n = Math.max(g.aq.length, g.hq.length);
@@ -688,7 +700,7 @@ function detail(g) {
   } else if (g.final) body = '<p class="note">這場比賽沒有提供各節得分。</p>';
   if (g.final && pred.home.has(g.id)) body += `<details class="late" ${lateOpen === g.id ? 'open' : ''} data-late="${g.id}"><summary>補記這場的真錢投注</summary>${betBox(g)}${slipBox()}</details>`;
   return `<div class="detail"><div class="card"><div class="score" style="background:${c}">
-      <div><small>客隊　${rec(g.away)}</small><strong>${nameOf(g.away)}</strong></div><div class="big">${mid}</div><div class="r"><small>主隊　${rec(g.home)}</small><strong>${nameOf(g.home)}</strong></div>
+      <div><small>客隊　${rec(g.away)}</small><strong>${nameOf(g.away)}</strong></div><div class="big">${mid}${live ? `<small class="live-line">${liveBadge} ${periodText(live)}</small>` : ''}</div><div class="r"><small>主隊　${rec(g.home)}</small><strong>${nameOf(g.home)}</strong></div>
     </div><div class="body">${body}</div></div>${boxCard(g)}<button class="tolist" data-tolist="1">回到比賽列表</button></div>`;
 }
 
@@ -758,11 +770,11 @@ function gamesPage() {
   const list = games.filter((g) => dayOf(g.time) === day).sort((a, b) => (isFav(b.away) || isFav(b.home)) - (isFav(a.away) || isFav(a.home)));
   const cur = list.find((g) => g.id === state.game) || list[0];
   const item = (g) => {
-    const on = g === cur, aw = g.final && g.as > g.hs, hw = g.final && g.hs > g.as;
-    const right = g.postponed ? '延期' : timeOf(g), f = g.final || g.postponed ? null : forecast(g);
+    const live = liveOf(g), on = g === cur, aw = g.final ? g.as > g.hs : live && live.as > live.hs, hw = g.final ? g.hs > g.as : live && live.hs > live.as;
+    const right = g.postponed ? '延期' : timeOf(g), f = g.final || g.postponed || live ? null : forecast(g);
     return `<button id="g-${g.id}" class="game" data-game="${g.id}" aria-pressed="${on}" ${on ? `style="border-color:${colorOf(g.home)}"` : ''}>
-      <span class="${aw ? 'win' : ''}">${nameOf(g.away)}</span><span class="num ${aw ? 'win' : ''}">${g.final ? g.as : right}</span>
-      <span class="${hw ? 'win' : ''}">${nameOf(g.home)}<i style="background:${colorOf(g.home)}">主場</i></span><span class="num ${hw ? 'win' : ''}">${g.final ? g.hs : f ? `<small>${f.toss ? '五五波' : `${nameOf(f.pick)} ${f.top}%`}</small>` : ''}</span>${mark(g) || marketLine(g)}</button>`;
+      <span class="${aw ? 'win' : ''}">${nameOf(g.away)}</span><span class="num ${aw ? 'win' : ''}">${g.final ? g.as : live ? live.as : right}</span>
+      <span class="${hw ? 'win' : ''}">${nameOf(g.home)}<i style="background:${colorOf(g.home)}">主場</i></span><span class="num ${hw ? 'win' : ''}">${g.final ? g.hs : live ? live.hs : f ? `<small>${f.toss ? '五五波' : `${nameOf(f.pick)} ${f.top}%`}</small>` : ''}</span>${live ? `<span class="mark">${liveBadge} <b>${periodText(live)}</b></span>` : mark(g) || marketLine(g)}</button>`;
   };
   return `<div class="head"><div><h1>${+day.slice(5, 7)} 月 ${+day.slice(8)} 日（${week(day)}）比賽</h1>
       <p>每天早上 6 點到下午 4 點約每半小時更新一次，晚上 6 點、9 點和半夜 12 點多也會更新。時間皆為台灣時間</p>
@@ -809,10 +821,10 @@ function quarterChart(ids) {
 
 // 從某一隊的角度顯示一場比賽，點了會跳到那場
 function gameLine(g, id) {
-  const home = g.home === id, foe = home ? g.away : g.home, [m, o] = home ? [g.hs, g.as] : [g.as, g.hs], day = dayOf(g.time);
-  const f = g.final ? null : forecast(g);
+  const home = g.home === id, foe = home ? g.away : g.home, live = liveOf(g), [m, o] = g.final ? (home ? [g.hs, g.as] : [g.as, g.hs]) : live ? (home ? [live.hs, live.as] : [live.as, live.hs]) : [], day = dayOf(g.time);
+  const f = g.final || live ? null : forecast(g);
   return `<button class="line ${g.final ? '' : 'next'}" id="l-${g.id}" data-goto="${g.id}"><span class="when">${short(day)}（${week(day)}）</span><span>${home ? '主場' : '客場'}對${nameOf(foe)}</span>
-    ${g.final ? `<b class="${m > o ? 'pos' : 'neg'}">${m > o ? '勝' : '敗'}</b><span class="num">${m} : ${o}</span>` : `<span class="chance">${f ? `勝率 ${home ? f.h : f.a}%` : ''}</span><span class="num">${timeOf(g)}</span>`}</button>`;
+    ${g.final ? `<b class="${m > o ? 'pos' : 'neg'}">${m > o ? '勝' : '敗'}</b><span class="num">${m} : ${o}</span>` : live ? `<span class="chance">${liveBadge} ${periodText(live)}</span><span class="num">${m} : ${o}</span>` : `<span class="chance">${f ? `勝率 ${home ? f.h : f.a}%` : ''}</span><span class="num">${timeOf(g)}</span>`}</button>`;
 }
 
 // ---- 球員數據：每次更新自動累加，這裡只算場均 ----
