@@ -1,5 +1,5 @@
 // 畫面：讀 data/games.json，依照「目前選了什麼」（state）重畫頁面
-import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, projectSeason, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, reflected, settle, legsOf, slipNeed, sameName, feedKey, findFeed, syncHurt, TRADED, fillHurt, playerFinder, estimateDpm, readDpms, addDpms, dpmFinder } from './stats.js?v=40';
+import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, projectSeason, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, reflected, settle, legsOf, slipNeed, sameName, feedKey, findFeed, syncHurt, TRADED, fillHurt, playerFinder, estimateDpm, readDpms, addDpms, dpmFinder } from './stats.js?v=41';
 
 const FAV = 'nba-favs';
 const app = document.getElementById('app');
@@ -988,6 +988,14 @@ function setFavs(favs) {
 app.addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b) { if (state.open && !e.target.closest('.panel')) { state.open = false; if (!e.target.closest('a,input,select,label')) render(); } return; }
+  const d = b.dataset, bet = d.buy || d.buyslip;
+  if (!(bet || d.hadd || d.hedit || d.addout || d.delout || d.backup === 'export')) return press(b);
+  whenWhole(b, (ok) => {
+    if (ok || !bet) return press(b);
+    document.getElementById(d.buy ? 'bet-msg' : 'slip-msg').textContent = '舊比賽沒有載入成功，現在記會存到不準的勝率。請檢查網路後再按一次。';
+  });
+});
+function press(b) {
   const d = b.dataset;
   if (d.tolist) { // 手機上看完詳細內容，回到清單裡剛才那一場
     const on = document.querySelector('.list [aria-pressed="true"]');
@@ -1009,7 +1017,7 @@ app.addEventListener('click', (e) => {
   if (d.hread) { pasted = readPaste(document.getElementById('h-paste').value, document.getElementById('h-us').checked); render(); return; }
   if (d.himport) { importPaste(); return; }
   if (d.dpmclear) { if (!confirm(`確定清除貼上的 ${dpms.length} 名球員 DPM 嗎？自己填的 DPM 和傷兵名單不受影響。`)) return; setDpms([]); dpmMsg = null; saveDpms(); render(); return; }
-  if (d.hadd) { const f = feed().find((y) => y.id === +d.hadd); editing = null; draft = { ...f, reason: partText(f.part), since: '', back: f.back || (f.game && f.status === 'out' ? shift(f.game, 1) : '') }; delete draft.id; draft = fillHurt([draft], players(), games).list[0]; render(); document.getElementById('h-dpm').focus(); return; }
+  if (d.hadd) { const f = feed().find((y) => y.id === +d.hadd); editing = null; draft = { ...f, reason: partText(f.part), since: '', back: f.back || (f.game && f.status === 'out' ? shift(f.game, 1) : '') }; delete draft.id; draft = fillHurt([draft], players(), games, whole).list[0]; render(); document.getElementById('h-dpm').focus(); return; }
   if (d.hedit || d.hcancel) { draft = null; editing = d.hedit ? +d.hedit : null; render(); focusHurt(); return; }
   if (d.backup) { backupAction(d.backup); return; }
   if (d.wipe) { const real = d.wipe === 'real', name = real ? '真錢' : '模擬'; if (!confirm(`確定清除全部${name}投注紀錄嗎？${real ? '模擬' : '真錢'}紀錄和傷兵名單不受影響。${backup.state === 'on' ? `存檔裡的${name}紀錄也會一起清空。` : ''}清除後無法復原，想保留請先匯出。`)) return; sim.bets = sim.bets.filter((b) => isReal(b) !== real); saveSim(); }
@@ -1042,7 +1050,7 @@ app.addEventListener('click', (e) => {
     const box = document.querySelector('.detail');
     if (box.getBoundingClientRect().top > document.querySelector('.list').getBoundingClientRect().bottom - 1) box.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   }
-});
+}
 app.addEventListener('click', (e) => { if (e.target.closest('#h-open')) adding = !document.getElementById('hurt-add').open; });
 // 表格比畫面寬時，才顯示「可以左右滑」
 const markWide = () => document.querySelectorAll('.scroll').forEach((x) => x.classList.toggle('more', x.scrollWidth > x.clientWidth + 1));
@@ -1054,19 +1062,23 @@ app.addEventListener('input', (e) => {
   if (t.id === 'h-dpms') { if (t.value.trim().length > 1) pasteDpms(t.value); return; } // 貼上就直接讀，單一個字不理會
   if (t.id === 'pl-q') { Object.assign(state.pl, { q: t.value, more: 50 }); document.getElementById('pl-out').innerHTML = playersTable(); return; } // 只重畫表格，輸入才不會中斷
   if (t.closest('.sheet')) {
-    const g = gameOf(+t.closest('.sheet').dataset.gameId); // 選球員會重畫這一區，所以要先記下是哪場
-    sheetInput(t);
-    for (const id of [g.away, g.home]) { // 評分改變時，「有把握」標記跟著更新
-      const label = document.querySelector(`label[for="odd-${id}"]`);
-      label?.querySelector('.tag')?.remove();
-      if (label && !g.final && isSure(g, id)) label.insertAdjacentHTML('beforeend', '<span class="tag">有把握</span>');
-    }
+    if (t.dataset.out && !whole) { whenWhole(t, () => sheetTyped(t)); return; }
+    sheetTyped(t);
   } else if (t.dataset.odd) {
     const g = gameOf(+t.closest('.bet').dataset.gameId), n = parseFloat(t.value);
     (odds[g.id] ??= {})[t.dataset.odd] = n > 1 && n <= 50 ? n : undefined;
     document.getElementById(`ev-${t.dataset.odd}`).innerHTML = verdict(g, t.dataset.odd);
   }
 });
+function sheetTyped(t) {
+  const g = gameOf(+t.closest('.sheet').dataset.gameId); // 選球員會重畫這一區，所以要先記下是哪場
+  sheetInput(t);
+  for (const id of [g.away, g.home]) { // 評分改變時，「有把握」標記跟著更新
+    const label = document.querySelector(`label[for="odd-${id}"]`);
+    label?.querySelector('.tag')?.remove();
+    if (label && !g.final && isSure(g, id)) label.insertAdjacentHTML('beforeend', '<span class="tag">有把握</span>');
+  }
+}
 app.addEventListener('change', (e) => {
   const t = e.target;
   if (t.id === 'bk-file') {
@@ -1097,10 +1109,18 @@ addEventListener('hashchange', () => { state.open = false; render(); scrollTo(0,
 // 首頁瘦身：主檔只含近 14 天已結束的比賽與球員總計，先畫出來；
 // 14 天前以前的比賽（data/archive/）和球員近 10 場明細（data/players-recent.json）
 // 背景載入，合併後重算戰績、排名與預測再重畫。正在輸入時不重畫，下次切頁自然會是完整的。
-let historyDone = false;
-async function loadHistory() {
-  if (historyDone || (!info.archive?.length && !info.recent)) return;
-  historyDone = true;
+let whole = false, history = null; // whole：舊比賽已合併，games 是完整的
+const waiting = new Set(); // 正在等舊比賽的按鈕或欄位；同一個連按只算一次
+const refresh = () => { if (!['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) render(); };
+const loadHistory = () => (history ??= fetchHistory().then((ok) => { if (!ok) history = null; return ok; })); // 失敗的話，下次需要時再試
+// 會把計算結果存起來的操作，要等 games 完整才做，否則存到的是用近 14 天算的數字
+function whenWhole(el, run) {
+  if (whole) return run(true);
+  if (waiting.has(el)) return;
+  waiting.add(el);
+  loadHistory().then((ok) => { waiting.delete(el); if (el.isConnected) run(ok); else if (ok) refresh(); });
+}
+async function fetchHistory() {
   try {
     const get = async (path) => { const r = await fetch(path, { cache: 'no-cache' }); if (!r.ok) throw new Error(r.status); return r.json(); };
     const [archived, recent] = await Promise.all([
@@ -1115,8 +1135,14 @@ async function loadHistory() {
     sheetRec = sheetRecord(games, pred.rest);
     future = null;
     guess = estimateDpm(players(), games);
-    if (!['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) render();
-  } catch (err) { console.error('舊比賽載入失敗，排名與預測只用近 14 天資料', err); historyDone = false; }
+    whole = true;
+    // 現在才看得到整季比賽：重算開始缺陣日（以前存錯的也會更正），自動名單也要重做
+    const filled = fillHurt(hurt, players(), games);
+    rosterFor = null;
+    if (filled.changed) { hurt = filled.list; saveHurt(); } else autoSave(); // 存檔裡的舊投注結果也跟著補齊
+    if (!waiting.size) refresh(); // 有操作在等時先不重畫，免得清掉剛輸入的金額
+    return true;
+  } catch (err) { console.error('舊比賽載入失敗，排名與預測只用近 14 天資料', err); return false; }
 }
 
 try {
@@ -1135,7 +1161,7 @@ try {
   finder = playerFinder(players()); guess = estimateDpm(players(), games);
   for (const x of Object.values(sheet.games)) if (x.outs && !x.outs.some(complete)) { delete x.outs; delete x.injury; } // 舊版留下的空白列會蓋掉自動分數
   const synced = syncHurt(hurt, feed(), dayOf(Date.now()));
-  const filled = fillHurt(synced.list, players(), games);
+  const filled = fillHurt(synced.list, players(), games, false); // 舊比賽還沒到，開始缺陣日先不動，等 loadHistory
   if (synced.changed || filled.changed) { hurt = filled.list; try { localStorage.setItem(HURT, JSON.stringify(hurt)); } catch {} }
   render();
   loadHistory(); // 背景補齊封存的舊比賽與球員近況，到了再重算排名與預測
