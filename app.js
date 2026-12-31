@@ -1,5 +1,5 @@
 // 畫面：讀 data/games.json，依照「目前選了什麼」（state）重畫頁面
-import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, powerTable, withWithout, FEW, watchScore, starList, STARS, projectSeason, restSchedule, SEASON, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, reflected, settle, legsOf, slipNeed, sameName, feedKey, findFeed, syncHurt, TRADED, fillHurt, playerFinder, estimateDpm, readDpms, addDpms, dpmFinder } from './stats.js?v=48';
+import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, powerTable, withWithout, FEW, watchScore, starList, STARS, projectSeason, restSchedule, SEASON, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, reflected, settle, legsOf, slipNeed, sameName, feedKey, findFeed, syncHurt, TRADED, fillHurt, playerFinder, estimateDpm, readDpms, addDpms, dpmFinder } from './stats.js?v=49';
 
 const FAV = 'nba-favs';
 const app = document.getElementById('app');
@@ -776,16 +776,23 @@ function watch(g) {
   return { g, out, here, maybe, ...watchScore(pred.home.get(g.id), [g.away, g.home].map((id) => pred.rating[id] ?? 1500), here.length) };
 }
 const watchLine = (g) => { const w = watch(g); return w ? `<span class="mark">看頭 <b class="num">${w.total}</b>分</span>` : ''; };
+// 勝率接近不等於實力接近：強隊打客場或連兩天出賽，勝率也會被拉近，要分開講
+function tossText(g) {
+  const [a, h] = [g.away, g.home].map((id) => pred.rating[id] ?? 1500), [restA, restH] = pred.rest.get(g.id) || [];
+  if (Math.abs(a - h) < 50) return '兩隊實力接近';
+  const away = a > h, tired = away ? restA === 1 && restH !== 1 : restH === 1 && restA !== 1;
+  return `${nameOf(away ? g.away : g.home)}實力較強，但${[away && '要打客場', tired && '連兩天出賽'].filter(Boolean).join('又')}，勝負還有懸念`;
+}
 function watchBox(day) {
   const list = games.filter((g) => dayOf(g.time) === day && !g.final && !g.postponed);
   if (!list.length) return '';
   const head = '<section aria-label="看球推薦"><h2>看球推薦</h2>';
   if (!whole) return `${head}<p class="note">${historyFailed ? '整季比賽沒有載入成功，現在算會不準。請檢查網路後重新整理。' : '計算中…'}</p></section>`;
   const best = list.map(watch).filter(Boolean).sort((a, b) => b.total - a.total || a.g.time.localeCompare(b.g.time)).slice(0, 3);
-  const names = (a) => a.map((p) => playerLink(p)).join('、');
-  const why = (w) => { const f = forecast(w.g), avg = w.strong / 30; return [f.toss ? '兩隊實力接近' : w.close >= 15 ? `${nameOf(f.pick)}稍微占優勢` : `${nameOf(f.pick)}明顯較強，可能一面倒`, avg >= 0.6 ? '兩隊平均實力很強' : avg <= 0.3 ? '兩隊平均實力偏弱' : ''].filter(Boolean).join('，'); };
+  const names = (w, a) => a.map((p) => playerLink(p) + (w.maybe.includes(p) ? '（出賽存疑）' : '')).join('、');
+  const why = (w) => { const f = forecast(w.g), avg = w.strong / 30; return [f.toss ? tossText(w.g) : w.close >= 15 ? `${nameOf(f.pick)}稍微占優勢` : `${nameOf(f.pick)}明顯占優勢，可能一面倒`, avg >= 0.6 ? '兩隊平均實力很強' : avg <= 0.3 ? '兩隊平均實力偏弱' : ''].filter(Boolean).join('，'); };
   return `${head}<div class="best">${best.map((w, i) => `<div class="card pad"><h3>${i ? `第 ${i + 1} 推薦` : '最值得看'}</h3><p><strong>${w.total} 分</strong> <button class="plain" data-game="${w.g.id}">${nameOf(w.g.away)}對${nameOf(w.g.home)}</button> ${liveOf(w.g) ? liveBadge : timeOf(w.g)}</p>
-    <small>${why(w)}。</small><small>${w.here.length ? `球星：${names(w.here)}` : '沒有球星預計上場'}${w.maybe.length ? `（${w.maybe.map((p) => esc(p.name)).join('、')}出賽存疑）` : ''}</small>${w.out.length ? `<small>缺陣：${names(w.out)}</small>` : ''}</div>`).join('')}</div>
+    <small>${why(w)}。</small><small>${w.here.length ? `球星：${names(w, w.here)}` : '沒有球星預計上場'}</small>${w.out.length ? `<small>缺陣：${names(w, w.out)}</small>` : ''}</div>`).join('')}</div>
     <p class="foot gap">滿分 100 分：兩隊勝率越接近越高（最多 40）、兩隊實力越強越高（最多 30）、上場球星越多越高（最多 30，4 位滿分）。球星是場均得分加籃板加助攻全聯盟前 ${STARS} 名。傷兵名單常在開賽前才更新，球星會不會上場請再確認。</p></section>`;
 }
 
