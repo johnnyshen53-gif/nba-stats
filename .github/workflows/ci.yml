@@ -26,3 +26,11 @@ jobs:
           node --check scripts/check-odds.mjs
       - name: Run automated tests
         run: node --test scripts/*.test.mjs
+      - name: Generate Elo walk-forward report
+        run: node scripts/backtest-elo.mjs
+      - name: Upload Elo backtest report
+        uses: actions/upload-artifact@v4
+        with:
+          name: elo-walk-forward-report
+          path: reports/elo-backtest-latest.md
+          if-no-files-found: error
