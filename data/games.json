@@ -1,4 +1,4 @@
-{"updated":"2026-12-31T23:10:36.187Z","season":2026,"injuries":{"updated":"2026-12-31T23:10:36.187Z","list":[
+{"updated":"2026-12-31T23:15:52.335Z","season":2026,"injuries":{"updated":"2026-12-31T23:15:52.335Z","list":[
 {"id":1091477603,"team":"ATL","name":"Henri Veesaar","status":"season","back":"","game":"","part":"nose"},
 {"id":56677806,"team":"ATL","name":"Mouhamed Gueye","status":"out","back":"2027-01-12","game":"","part":"eye"},
 {"id":1057263194,"team":"CHA","name":"Kon Knueppel","status":"out","back":"2027-01-08","game":"","part":"hamstring"},
@@ -90,7 +90,7 @@
 {"id":1028025242,"team":"BOS","name":"Devin Carter","status":"gtd","back":"2027-01-02","game":"","part":"wrist"},
 {"id":1057847334,"team":"MEM","name":"Lawson Lovering","status":"gtd","back":"2027-01-03","game":"","part":""},
 {"id":1603383,"team":"SAC","name":"Gabe Vincent","status":"out","back":"2027-01-16","game":"2027-01-01","part":"knee"},
-{"id":1057262088,"team":"DAL","name":"Cooper Flagg","status":"gtd","back":"2027-01-02","game":"2027-01-02","part":"shin"},
+{"id":1057262088,"team":"DAL","name":"Cooper Flagg","status":"gtd","back":"2027-01-02","game":"2027-01-02","part":"ankle"},
 {"id":1057849685,"team":"POR","name":"Chris Youngblood","status":"gtd","back":"2027-01-01","game":"","part":"heel"},
 {"id":375,"team":"NOP","name":"Michael Porter Jr.","status":"gtd","back":"2027-01-01","game":"2027-01-01","part":"illness"},
 {"id":56677857,"team":"HOU","name":"Julian Phillips","status":"out","back":"2027-01-03","game":"2027-01-02","part":""},
