@@ -1,10 +1,10 @@
 // 畫面：讀 data/games.json，依照「目前選了什麼」（state）重畫頁面
-import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, projectSeason, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, reflected, settle, legsOf, slipNeed, sameName, feedKey, findFeed, syncHurt, TRADED, fillHurt, playerFinder, estimateDpm, readDpms, addDpms, dpmFinder } from './stats.js?v=42';
+import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, projectSeason, restSchedule, SEASON, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, reflected, settle, legsOf, slipNeed, sameName, feedKey, findFeed, syncHurt, TRADED, fillHurt, playerFinder, estimateDpm, readDpms, addDpms, dpmFinder } from './stats.js?v=43';
 
 const FAV = 'nba-favs';
 const app = document.getElementById('app');
 const readFavs = () => { try { return [...new Set(JSON.parse(localStorage.getItem(FAV)) || [])].filter((id) => TEAMS[id]); } catch { return []; } };
-const state = { end: false, pl: { q: '', team: 'all', sort: 'pts', all: false, more: 50, span: 0, order: 'value' }, favs: readFavs(), open: false, day: null, game: null, conf: null, left: null, right: null };
+const state = { view: 'now', pl: { q: '', team: 'all', sort: 'pts', all: false, more: 50, span: 0, order: 'value' }, favs: readFavs(), open: false, day: null, game: null, conf: null, left: null, right: null };
 let games = [], stats = {}, info = {}, pred = null, sheetRec = null;
 
 const timeOf = (g) => new Date(g.time).toLocaleTimeString('zh-TW', { timeZone: 'Asia/Taipei', hour: '2-digit', minute: '2-digit', hour12: false });
@@ -797,15 +797,34 @@ function endTable(conf) {
     <p class="foot">${END_NOTE}「附加賽」是排在第 7 到 10 名的機率，「進季後賽」已經包含打贏附加賽的情況。從本季較早的日期試算，之後約 12 到 23 場的勝場，平均每隊差約 2 場；離球季結束越久，誤差會越大。</p>`;
 }
 
+// 剩餘賽程強度：30 隊放在一起比，由難到輕鬆
+const HARD = 0.01; // 對手平均勝率和五成差不到 1 個百分點，當作中等
+const levelOf = (sos) => sos >= 0.5 + HARD ? '偏難' : sos <= 0.5 - HARD ? '偏輕鬆' : '中等';
+function sosTable() {
+  if (!whole) return historyFailed ? '<p class="note">整季比賽沒有載入成功，現在算會不準。請檢查網路後，再按一次「剩餘賽程」。</p>' : '<p class="note">正在讀取整季比賽，讀完就會顯示…</p>'; // 只有近 14 天時，對手勝率是錯的
+  const all = restSchedule(games, stats, pred.rest), rows = all.filter((t) => t.left), short82 = all.filter((t) => t.missing > 0);
+  if (!rows.length) return '<p class="note">例行賽已經全部打完，沒有剩下的比賽。</p>';
+  const top = (name, list) => `<div class="card tile"><span>${name}</span><strong>${list.map((t) => nameOf(t.id)).join('、')}</strong><small>對手平均勝率 ${list.map((t) => pct(t.sos)).join('、')}</small></div>`;
+  return `<section><h2>誰的比賽比較難</h2><div class="tiles duo">${top('剩下的賽程最難', rows.slice(0, 3))}${top('剩下的賽程最輕鬆', rows.slice(-3).reverse())}</div></section>
+    <section><h2>30 隊比較，由難到輕鬆</h2><div class="card scroll"><table class="wide fix"><thead><tr>${['球隊', '對手平均勝率', '難度', '剩餘場數', '對五成以上球隊', '主場', '客場', '連兩天的第二場', '目前戰績'].map((x) => `<th scope="col">${x}</th>`).join('')}</tr></thead><tbody>
+    ${rows.map((t, i) => `<tr class="${isFav(t.id) ? 'hl' : ''}"><th scope="row"><span class="rank">${i + 1}</span>${teamLink(t.id)}</th><td><b>${pct(t.sos)}</b></td><td class="${{ 偏難: 'neg', 偏輕鬆: 'pos' }[levelOf(t.sos)] || ''}">${levelOf(t.sos)}</td><td>${t.left}</td><td>${t.strong} 場</td><td>${t.home}</td><td>${t.away}</td><td>${t.b2b} 場</td><td>${stats[t.id].w} 勝 ${stats[t.id].l} 敗</td></tr>`).join('')}</tbody></table></div></section>
+    ${short82.length ? `<p class="note">${short82.map((t) => `${nameOf(t.id)}少 ${t.missing} 場`).join('、')}：有比賽還沒排定日期，這裡先不算，排定後會自動加進來。</p>` : ''}
+    <p class="foot">對手平均勝率是把剩下每一場對手的目前勝率加起來平均，同一隊還要打兩次就算兩次。${pct(0.5 + HARD)} 以上標偏難，${pct(0.5 - HARD)} 以下標偏輕鬆。排名只看對手強弱；主客場和連兩天出賽也會影響難度，列在旁邊一起參考。只算例行賽，每隊共 ${SEASON} 場。對手之後的傷兵和交易看不出來。</p>`;
+}
+
 function teamsPage() {
   const conf = state.conf || (state.favs[0] ? TEAMS[state.favs[0]][1] : '東區');
   const rows = standings(stats, conf);
   const tab = (c) => { const n = state.favs.filter((id) => TEAMS[id][1] === c).length; return `<button id="c-${c}" class="${c === conf ? 'on' : ''}" aria-pressed="${c === conf}" data-conf="${c}">${c}${n ? `（我的 ${n} 隊）` : ''}</button>`; };
   const part = (name, list) => `<section><h2>${name}</h2><div class="card scroll"><table class="wide fix"><thead><tr>${['球隊', '勝', '敗', '勝率', '勝差', '場均得分', '場均失分', '淨勝分', '近十場'].map((x) => `<th scope="col">${x}</th>`).join('')}</tr></thead><tbody>
     ${list.map((t) => `<tr class="${isFav(t.id) ? 'hl' : ''}"><th scope="row"><span class="rank">${t.rank}</span>${teamLink(t.id)}</th><td>${t.w}</td><td>${t.l}</td><td><b>${pct(t.pct)}</b></td><td>${t.gb ? t.gb.toFixed(1) : '—'}</td><td>${t.ppg.toFixed(1)}</td><td>${t.opp.toFixed(1)}</td><td class="${t.net < 0 ? 'neg' : 'pos'}">${t.net < 0 ? '−' : '+'}${Math.abs(t.net).toFixed(1)}</td><td>${t.w10} 勝 ${t.l10} 敗</td></tr>`).join('')}</tbody></table></div></section>`;
+  const views = `<div class="days view">${[['now', '目前排名'], ['end', '賽季末預估'], ['sos', '剩餘賽程']].map(([v, t]) => `<button id="end-${v}" class="${state.view === v ? 'on' : ''}" aria-pressed="${state.view === v}" data-view="${v}">${t}</button>`).join('')}</div>`;
+  if (state.view === 'sos') return `<div class="head"><div><h1>剩餘賽程強度</h1><p>看每一隊接下來到例行賽結束，要打的對手有多強。點球隊名稱看詳細數據</p></div></div>
+    ${views}
+    ${sosTable()}`;
   return `<div class="head"><div><h1>${conf}戰績排名</h1><p>點球隊名稱看詳細數據。前 6 名直接進季後賽，第 7 到 10 名要先打附加賽</p></div><div class="days">${tab('東區')}${tab('西區')}</div></div>
-    <div class="days view">${[[false, '目前排名'], [true, '賽季末預估']].map(([v, t]) => `<button id="end-${v}" class="${state.end === v ? 'on' : ''}" aria-pressed="${state.end === v}" data-end="${v}">${t}</button>`).join('')}</div>
-    ${state.end ? endTable(conf) : `${part('季後賽區', rows.slice(0, 6))}${part('附加賽區', rows.slice(6, 10))}${part('第 11 名以後', rows.slice(10))}
+    ${views}
+    ${state.view === 'end' ? endTable(conf) : `${part('季後賽區', rows.slice(0, 6))}${part('附加賽區', rows.slice(6, 10))}${part('第 11 名以後', rows.slice(10))}
     <p class="foot">勝差是落後分區第一名幾場。淨勝分是場均得分減場均失分，正數代表平均贏球。勝率相同時，順序依互相對戰、分區內勝率和淨勝分排列，可能和官方略有不同。</p>`}`;
 }
 
@@ -1006,7 +1025,7 @@ function press(b) {
     return;
   }
   if (d.plsort) { Object.assign(state.pl, { sort: d.plsort, more: 50 }); render(); return; }
-  if (d.end) { state.end = d.end === 'true'; render(); return; }
+  if (d.view) { state.view = d.view; if (d.view === 'sos' && historyFailed) { historyFailed = false; loadHistory(); } render(); return; }
   if (d.plmore) { state.pl.more += 50; render(); return; }
   if (d.leg) { addLeg(gameOf(+b.closest('.bet').dataset.gameId), d.leg); return; }
   if (d.unleg) { slip = slip.filter((x) => x.game !== +d.unleg); saveSlip(); render(); return; }
@@ -1111,7 +1130,7 @@ addEventListener('hashchange', () => { state.open = false; render(); scrollTo(0,
 // 首頁瘦身：主檔只含近 14 天已結束的比賽與球員總計，先畫出來；
 // 14 天前以前的比賽（data/archive/）和球員近 10 場明細（data/players-recent.json）
 // 背景載入，合併後重算戰績、排名與預測再重畫。正在輸入時不重畫，下次切頁自然會是完整的。
-let whole = false, history = null; // whole：舊比賽已合併，games 是完整的
+let whole = false, historyFailed = false, history = null; // whole：舊比賽已合併，games 是完整的
 const waiting = new Set(); // 正在等舊比賽的按鈕或欄位；同一個連按只算一次
 const refresh = () => { if (!['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) render(); };
 const loadHistory = () => (history ??= fetchHistory().then((ok) => { if (!ok) history = null; return ok; })); // 失敗的話，下次需要時再試
@@ -1144,7 +1163,7 @@ async function fetchHistory() {
     if (filled.changed) { hurt = filled.list; saveHurt(); } else autoSave(); // 存檔裡的舊投注結果也跟著補齊
     if (!waiting.size) refresh(); // 有操作在等時先不重畫，免得清掉剛輸入的金額
     return true;
-  } catch (err) { console.error('舊比賽載入失敗，排名與預測只用近 14 天資料', err); return false; }
+  } catch (err) { console.error('舊比賽載入失敗，排名與預測只用近 14 天資料', err); historyFailed = true; if (state.view === 'sos') refresh(); return false; }
 }
 
 try {
