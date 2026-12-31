@@ -26,6 +26,8 @@ jobs:
           node --check scripts/check-odds.mjs
           node --check scripts/backfill-history.mjs
           node --check scripts/backtest-elo-multiseason.mjs
+          node --check scripts/backtest-market.mjs
+          node --check scripts/fetch-odds.mjs
       - name: Run automated tests
         run: node --test scripts/*.test.mjs
       - name: Generate Elo walk-forward report

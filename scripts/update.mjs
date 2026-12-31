@@ -1,7 +1,7 @@
 // 向 BALLDONTLIE 拿本季所有比賽，整理後存成 data/games.json
 // 執行方式：BALLDONTLIE_API_KEY=你的金鑰 node scripts/update.mjs
 import { readFile, writeFile, mkdir, rename, readdir, rm } from 'node:fs/promises';
-import { updateOdds } from './odds.mjs';
+import { updateOdds, keepPregame } from './odds.mjs';
 
 const KEY = process.env.BALLDONTLIE_API_KEY;
 const BASE = process.env.API_BASE || 'https://api.balldontlie.io/v1';
@@ -318,6 +318,7 @@ async function fetchStats() {
 const players = rawInjuries ? await fetchStats() : old?.players; // 停訂或暫時失敗時沿用舊的
 if (!rawInjuries && old?.season === season) for (const o of old.games) { const g = games.get(o.id); if (o.ab && g) Object.assign(g, { ab: o.ab, hb: o.hb }); }
 
+if (old?.season === season) keepPregame(list, old, now.getTime()); // 開賽前最後一次賠率存進比賽，供回測使用
 const odds = await updateOdds(old?.odds, list, { key: process.env.ODDS_API_KEY, base: process.env.ODDS_API_BASE });
 
 // 即時比分只進部署網站、不進 repo：每 5 分鐘更新時 live 一直變，寫進 data 會讓 git history 膨脹。

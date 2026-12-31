@@ -1,0 +1,47 @@
+name: 每週自動回測
+
+# 每週一台灣時間 16:41 執行，避開網站更新時段；GitHub 內建定時可能晚幾小時，不影響結果。
+# 也可以隨時按 Run workflow 手動執行。只產生報告，不改網站、公式，也不下注。
+on:
+  schedule:
+    - cron: '41 8 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: backtest
+  cancel-in-progress: false
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 先確認計算程式正確
+        run: node --test scripts/*.test.mjs
+      - name: 下載歷史賠率（失敗就停止，保留上一份報告）
+        run: node scripts/fetch-odds.mjs || (sleep 60 && node scripts/fetch-odds.mjs)
+      - name: 執行回測
+        run: node scripts/backtest-elo-multiseason.mjs
+      - name: 在執行頁面顯示報告
+        run: cat reports/elo-backtest-latest.md >> "$GITHUB_STEP_SUMMARY"
+      - name: 存下最新報告
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add reports
+          git diff --cached --quiet && exit 0
+          git commit -m "更新回測報告"
+          for i in 1 2 3; do
+            git pull --rebase && git push && exit 0
+            sleep 10
+          done
+          exit 1
