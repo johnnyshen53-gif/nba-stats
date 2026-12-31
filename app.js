@@ -1,5 +1,5 @@
 // 畫面：讀 data/games.json，依照「目前選了什麼」（state）重畫頁面
-import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, projectSeason, restSchedule, SEASON, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, reflected, settle, legsOf, slipNeed, sameName, feedKey, findFeed, syncHurt, TRADED, fillHurt, playerFinder, estimateDpm, readDpms, addDpms, dpmFinder } from './stats.js?v=44';
+import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, projectSeason, restSchedule, SEASON, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, reflected, settle, legsOf, slipNeed, sameName, feedKey, findFeed, syncHurt, TRADED, fillHurt, playerFinder, estimateDpm, readDpms, addDpms, dpmFinder } from './stats.js?v=45';
 
 const FAV = 'nba-favs';
 const app = document.getElementById('app');
@@ -733,7 +733,7 @@ async function loadBox(day) {
     const res = await fetch(`data/box/${day}.json`, { cache: 'no-cache' });
     boxDays[day] = res.ok ? await res.json() : res.status === 404 ? 'none' : 'fail';
   } catch { boxDays[day] = 'fail'; }
-  showBox();
+  showBox(); showBest(day);
 }
 function showBox() { // 只重畫這一塊，其他正在輸入的東西不會被清掉
   const el = document.getElementById('box'), g = el && gameOf(+el.dataset.gameId);
@@ -765,6 +765,35 @@ function boxCard(g) {
   return `<div id="box" class="card boxcard" data-game-id="${g.id}">${boxInner(g)}</div>`;
 }
 
+// ---- 當天精彩：得分王、大三元、最接近的比賽、最大冷門，只看已經打完的比賽 ----
+const doubles = ([, , pts, reb, ast, stl, blk]) => [pts, reb, ast, stl, blk].filter((v) => v >= 10).length;
+function bestOf(day) {
+  const done = games.filter((g) => g.final && dayOf(g.time) === day);
+  if (!done.length) { // 今天還沒有打完的比賽：給一個捷徑看最近一天
+    const wait = games.some((g) => !g.final && !g.postponed && dayOf(g.time) === day);
+    return day === today() && wait && info.latest < day ? `<p class="note">今天的比賽打完後，這裡會出現得分王、大三元和最接近的比賽。 <button data-day="${info.latest}">看 ${short(info.latest)} 的精彩</button></p>` : '';
+  }
+  const data = boxDays[day];
+  if (data === undefined) loadBox(day);
+  const ready = data && typeof data === 'object', vs = (g) => `${nameOf(g.away)} ${g.as}:${g.hs} ${nameOf(g.home)}`;
+  const see = (g) => `<button class="plain" data-game="${g.id}">${vs(g)}</button>`;
+  const lines = !ready ? [] : done.flatMap((g) => Object.entries(data[g.id] || {}).flatMap(([team, rows]) => rows.map((row) => ({ g, team, row }))));
+  const who = (x) => { const p = finder({ name: x.row[0], team: x.team }); return `${p ? playerLink(p) : `<b>${esc(x.row[0])}</b>`}（${nameOf(x.team)}）`; };
+  const lack = ready ? done.filter((g) => !data[g.id]).length : 0, none = data === undefined || data === 'wait' ? '讀取中…' : ready || data === 'none' ? '球員數據還沒整理好' : '讀取失敗，請重新整理';
+  const top = Math.max(0, ...lines.map((x) => x.row[2])), kings = lines.filter((x) => x.row[2] === top), triple = lines.filter((x) => doubles(x.row) >= 3).sort((a, b) => b.row[2] - a.row[2]);
+  const gap = Math.min(...done.map((g) => Math.abs(g.as - g.hs))), close = done.filter((g) => Math.abs(g.as - g.hs) === gap);
+  // 冷門要用開賽前算出的勝率；整季比賽到齊才算得準。不到 60% 的本來就是五五波，不算冷門
+  const upset = whole ? done.map((g) => { const f = forecast(g); return f && !f.toss && !guessed(g, f) ? { g, f } : null; }).filter(Boolean).sort((a, b) => b.f.top - a.f.top)[0] : null;
+  const card = (name, body) => `<div class="card pad"><h3>${name}</h3>${body}</div>`;
+  return `<section aria-label="當天精彩"><h2>${day === today() ? '今日' : `${short(day)} `}精彩</h2><div class="best">
+    ${card('得分王', lines.length ? kings.map((x) => `<p><strong>${top} 分</strong> ${who(x)}</p><small>${x.row[3]} 籃板、${x.row[4]} 助攻，${see(x.g)}</small>`).join('') : `<p>${none}</p>`)}
+    ${card('大三元', !lines.length ? `<p>${none}</p>` : triple.length ? triple.map((x) => `<p>${who(x)}</p><small>${[['分', 2], ['籃板', 3], ['助攻', 4], ['抄截', 5], ['阻攻', 6]].filter(([, i], n) => n < 3 || x.row[i] >= 10).map(([t, i]) => `${x.row[i]} ${t}`).join('、')}</small>`).join('') : '<p>這天沒有人達成</p>')}
+    ${card('最接近的比賽', close.map((g) => `<p><strong>差 ${gap} 分</strong> ${see(g)}</p>${g.aq.length > 4 ? `<small>打到${g.aq.length === 5 ? '延長賽' : `第 ${g.aq.length - 4} 次延長賽`}</small>` : ''}`).join(''))}
+    ${card('最大冷門', !whole ? `<p>${historyFailed ? '整季比賽沒有載入成功，無法判斷' : '計算中…'}</p>` : upset ? `<p><strong>${nameOf(upset.f.pick === upset.g.home ? upset.g.away : upset.g.home)}贏球</strong> ${see(upset.g)}</p><small>賽前預測只有 ${100 - upset.f.top}% 會贏</small>` : '<p>沒有冷門，賽前明顯看好的隊都沒輸</p>')}
+    </div><p class="foot gap">大三元是得分、籃板、助攻、抄截、阻攻中有三項達到 10。冷門看的是本站開賽前的預測，賽前看好 60% 以上的隊輸球才算。${lack ? `還有 ${lack} 場的球員數據沒整理好。` : ''}${games.some((g) => !g.final && !g.postponed && dayOf(g.time) === day) ? '還有比賽沒打完，結果可能會變。' : ''}</p></section>`;
+}
+const showBest = (day) => { const el = document.getElementById('best'); if (el && state.day === day) el.innerHTML = bestOf(day); };
+
 const today = () => dayOf(Date.now()); // 台灣的今天，只看現在的時間，和資料有沒有更新無關
 
 function gamesPage() {
@@ -783,6 +812,7 @@ function gamesPage() {
       <p class="fresh"><span>資料更新：<b>${info.updated ? `${short(dayOf(info.updated))} ${clock(info.updated)}` : '還沒有'}</b></span><a class="btn" href="${RUN}" target="_blank" rel="noopener" title="會開啟 GitHub，再按 Run workflow；只有站長的帳號可以執行">手動更新（站長用）</a></p></div>
       <div class="days"><button id="prev" data-day="${shift(day, -1)}">前一天</button><input id="date" type="date" aria-label="選擇日期" value="${day}"><button id="next" data-day="${shift(day, 1)}">後一天</button><button id="today" class="${day === today() ? 'on' : ''}" data-day="${today()}">今天</button><button id="latest" class="${day === info.latest ? 'on' : ''}" data-day="${info.latest}">最新結果</button></div></div>
     ${mine()}
+    <div id="best">${bestOf(day)}</div>
     ${cur ? `<section class="games" aria-label="比賽"><div class="list">${list.map(item).join('')}</div>${detail(cur)}</section>` : '<p class="note">這一天沒有比賽，可以按「前一天」或「後一天」看看。</p>'}
     ${scoreboard()}`;
 }
