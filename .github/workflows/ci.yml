@@ -24,10 +24,12 @@ jobs:
           node --check scripts/update.mjs
           node --check scripts/odds.mjs
           node --check scripts/check-odds.mjs
+          node --check scripts/backfill-history.mjs
+          node --check scripts/backtest-elo-multiseason.mjs
       - name: Run automated tests
         run: node --test scripts/*.test.mjs
       - name: Generate Elo walk-forward report
-        run: node scripts/backtest-elo.mjs
+        run: node scripts/backtest-elo-multiseason.mjs
       - name: Upload Elo backtest report
         uses: actions/upload-artifact@v4
         with:
