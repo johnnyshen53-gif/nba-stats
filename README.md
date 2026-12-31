@@ -18,3 +18,7 @@
 ## 驗證過去的賠率
 
 `node scripts/check-odds.mjs`：用 JBot 整理的台灣運彩賠率，算過去 30 天照預測投注的結果。只能手動執行，不可放進排程；賠率存在 `.odds/`，不會上傳。
+
+## 測試
+
+`node --test scripts/update.test.mjs`：用假的比賽資料檢查累計正負值有沒有加對、會不會重複加；不用金鑰，也不會動到 `data/`。

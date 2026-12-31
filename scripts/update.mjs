@@ -166,12 +166,13 @@ function addGame(g, rows, players) {
     ['fgm', 'fga', 'fg3m', 'fta', 'oreb', 'dreb', 'turnover'].forEach((k, i) => { b[i] += x[k] || 0; });
     if (!mp) continue; // 沒上場
     const old = players.get(x.player.id);
-    const p = old || { id: x.player.id, name: `${x.player.first_name} ${x.player.last_name}`.trim(), team, pos: x.player.position || '', gp: 0, tg: 0, last: '', min: 0, ...Object.fromEntries(Object.keys(TOTALS).map((k) => [k, 0])) };
+    const p = old || { id: x.player.id, name: `${x.player.first_name} ${x.player.last_name}`.trim(), team, pos: x.player.position || '', gp: 0, tg: 0, last: '', min: 0, pm: 0, ...Object.fromEntries(Object.keys(TOTALS).map((k) => [k, 0])) };
     const day = dayTW(g.time);
     if (day >= p.last) { if (p.team !== team) Object.assign(p, { team, tg: 0 }); p.last = day; } // tg：在目前球隊的出賽場數
     if (p.team === team) p.tg++;
     p.gp++; p.min = Math.round((p.min + mp) * 100) / 100;
     for (const [k, from] of Object.entries(TOTALS)) p[k] += x[from] || 0;
+    if (p.pm != null) p.pm += Number(x.plus_minus) || 0; // 本季累計正負值；沒有這欄的舊資料由 fillPlusMinus 回補
     // 最近 10 場的明細，算近況用：[比賽編號, 分鐘, 依 TOTALS 順序的 13 項, 正負值]
     p.r = [...(p.r || []), [g.id, Math.round(mp * 10) / 10, ...Object.values(TOTALS).map((from) => x[from] || 0), Number(x.plus_minus) || 0]].sort((a, b) => games.get(a[0]).time.localeCompare(games.get(b[0]).time)).slice(-10);
     players.set(p.id, p);
@@ -227,7 +228,7 @@ function markProvisional(g, rows) {
   g.sp = {
     until: now.getTime() + PROVISIONAL_MS, next: now.getTime() + RECHECK_MS,
     rows: rows.filter((x) => x.player?.id && minutes(x.min) && (x.team?.abbreviation === g.away || x.team?.abbreviation === g.home))
-      .map((x) => [x.player.id, x.team.abbreviation, Math.round(minutes(x.min) * 100) / 100, ...Object.values(TOTALS).map((from) => x[from] || 0)]),
+      .map((x) => [x.player.id, x.team.abbreviation, Math.round(minutes(x.min) * 100) / 100, ...Object.values(TOTALS).map((from) => x[from] || 0), Number(x.plus_minus) || 0]),
   };
 }
 function unaddGame(g, players) { // 扣掉 markProvisional 記下的舊貢獻（addGame 的逆操作）
@@ -238,8 +239,31 @@ function unaddGame(g, players) { // 扣掉 markProvisional 記下的舊貢獻（
     if (p.team === team) p.tg = Math.max(0, p.tg - 1);
     p.min = Math.round((p.min - mp) * 100) / 100;
     Object.keys(TOTALS).forEach((k, i) => { p[k] -= vals[i]; });
+    const pm = vals[Object.keys(TOTALS).length]; // 正負值接在 TOTALS 各項後面
+    if (pm == null) delete p.pm; else if (p.pm != null) p.pm -= pm; // 舊格式沒記正負值：清掉，下次更新用單場檔重算
     if (p.r) p.r = p.r.filter((r) => r[0] !== g.id);
   }
+}
+
+// 還沒有累計正負值的球員，用已存的單場檔（data/box/）加總補上，不必重抓整季。
+// 單場檔只有名字，所以要出賽場數和總得分都對得上才採用（擋掉同名或缺檔），對不上就先留空，下次更新再試
+function fillPlusMinus(players) {
+  const need = [...players.values()].filter((p) => p.pm == null);
+  if (!need.length) return;
+  const total = new Map(); // 名字 → [出賽, 得分, 正負值]
+  for (const day of boxes.values()) for (const [id, box] of Object.entries(day)) {
+    if (!games.get(+id)?.ab) continue; // 只算已累加進本季數據的比賽
+    for (const line of Object.values(box).flat()) {
+      const t = total.get(line[0]) || [0, 0, 0];
+      total.set(line[0], [t[0] + 1, t[1] + line[2], t[2] + line.at(-1)]);
+    }
+  }
+  let done = 0;
+  for (const p of need) {
+    const t = total.get(p.name);
+    if (t && t[0] === p.gp && t[1] === p.pts) { p.pm = t[2]; done++; }
+  }
+  console.log(`累計正負值：回補 ${done} 人，${need.length - done} 人對不上，下次再試`);
 }
 
 async function fetchStats() {
@@ -247,6 +271,7 @@ async function fetchStats() {
   const players = new Map(keep ? old.players.list.map((p) => [p.id, p]) : []);
   if (keep) for (const o of old.games) { const g = games.get(o.id); if (o.ab && g?.final) Object.assign(g, { ab: o.ab, hb: o.hb, ...(o.sp ? { sp: o.sp } : {}) }); }
   await readBoxes();
+  fillPlusMinus(players); // 要在加入新比賽之前補，才不會重複加
   const fresh = (g) => g.counts && !g.ab; // 還沒累加進球員本季數據。已經累加過、只缺單場數據的舊比賽不能再加一次
   const recheck = (g) => g.sp && now.getTime() >= g.sp.next; // 待重驗且到了重驗時間
   const finals = list.filter((g) => g.final);
