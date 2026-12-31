@@ -1,5 +1,5 @@
 // 畫面：讀 data/games.json，依照「目前選了什麼」（state）重畫頁面
-import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, projectSeason, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, reflected, settle, legsOf, slipNeed, sameName, feedKey, findFeed, syncHurt, TRADED, fillHurt, playerFinder, estimateDpm, readDpms, addDpms, dpmFinder } from './stats.js?v=31';
+import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, projectSeason, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, reflected, settle, legsOf, slipNeed, sameName, feedKey, findFeed, syncHurt, TRADED, fillHurt, playerFinder, estimateDpm, readDpms, addDpms, dpmFinder } from './stats.js?v=32';
 
 const FAV = 'nba-favs';
 const app = document.getElementById('app');
@@ -730,6 +730,8 @@ function boxCard(g) {
   return `<div id="box" class="card boxcard" data-game-id="${g.id}">${boxInner(g)}</div>`;
 }
 
+const today = () => dayOf(Date.now()); // 台灣的今天，只看現在的時間，和資料有沒有更新無關
+
 function gamesPage() {
   const day = state.day;
   const list = games.filter((g) => dayOf(g.time) === day).sort((a, b) => (isFav(b.away) || isFav(b.home)) - (isFav(a.away) || isFav(a.home)));
@@ -744,7 +746,7 @@ function gamesPage() {
   return `<div class="head"><div><h1>${+day.slice(5, 7)} 月 ${+day.slice(8)} 日（${week(day)}）比賽</h1>
       <p>每天早上 7 點到下午 4 點，約每半小時更新一次。時間皆為台灣時間</p>
       <p class="fresh"><span>資料更新：<b>${info.updated ? `${short(dayOf(info.updated))} ${clock(info.updated)}` : '還沒有'}</b></span><a class="btn" href="${RUN}" target="_blank" rel="noopener" title="會開啟 GitHub，再按 Run workflow；只有站長的帳號可以執行">手動更新（站長用）</a></p></div>
-      <div class="days"><button id="prev" data-day="${shift(day, -1)}">前一天</button><input id="date" type="date" aria-label="選擇日期" value="${day}"><button id="next" data-day="${shift(day, 1)}">後一天</button><button id="latest" class="on" data-day="${info.latest}">最新結果</button></div></div>
+      <div class="days"><button id="prev" data-day="${shift(day, -1)}">前一天</button><input id="date" type="date" aria-label="選擇日期" value="${day}"><button id="next" data-day="${shift(day, 1)}">後一天</button><button id="today" class="${day === today() ? 'on' : ''}" data-day="${today()}">今天</button><button id="latest" class="${day === info.latest ? 'on' : ''}" data-day="${info.latest}">最新結果</button></div></div>
     ${mine()}
     ${cur ? `<section class="games" aria-label="比賽"><div class="list">${list.map(item).join('')}</div>${detail(cur)}</section>` : '<p class="note">這一天沒有比賽，可以按「前一天」或「後一天」看看。</p>'}
     ${scoreboard()}`;
@@ -1036,6 +1038,14 @@ app.addEventListener('change', (e) => {
   render();
 });
 app.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.open) { state.open = false; render(); document.getElementById('favs').focus(); } });
+let opened = ''; // 目前當作「今天」的日期
+// 分頁開著過夜：隔天切回來時，如果還停在昨天那個「今天」，就換到新的今天；自己選了別天就不動
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || !opened || opened === today()) return;
+  const follow = state.day === opened;
+  opened = today();
+  if (follow) { Object.assign(state, { day: opened, game: null }); if (['', '#games'].includes(location.hash)) render(); }
+});
 addEventListener('hashchange', () => { state.open = false; render(); scrollTo(0, 0); });
 
 try {
@@ -1048,7 +1058,7 @@ try {
   sheetRec = sheetRecord(games, pred.rest);
   const last = games.filter((g) => g.final).at(-1) || games[0];
   info.latest = last ? dayOf(last.time) : dayOf(Date.now());
-  state.day = info.latest;
+  state.day = opened = today(); // 打開網站先看今天；要看最近打完的，按「最新結果」
   finder = playerFinder(players()); guess = estimateDpm(players(), games);
   for (const x of Object.values(sheet.games)) if (x.outs && !x.outs.some(complete)) { delete x.outs; delete x.injury; } // 舊版留下的空白列會蓋掉自動分數
   const synced = syncHurt(hurt, feed(), dayOf(Date.now()));
