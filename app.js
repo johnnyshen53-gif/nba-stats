@@ -1,5 +1,5 @@
 // 畫面：讀 data/games.json，依照「目前選了什麼」（state）重畫頁面
-import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, projectSeason, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, reflected, settle, legsOf, slipNeed, sameName, feedKey, findFeed, syncHurt, TRADED, fillHurt, playerFinder, estimateDpm, readDpms, addDpms, dpmFinder } from './stats.js?v=32';
+import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, projectSeason, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, reflected, settle, legsOf, slipNeed, sameName, feedKey, findFeed, syncHurt, TRADED, fillHurt, playerFinder, estimateDpm, readDpms, addDpms, dpmFinder } from './stats.js?v=33';
 
 const FAV = 'nba-favs';
 const app = document.getElementById('app');
@@ -19,7 +19,7 @@ const teamId = () => { const id = location.hash.match(/^#team\/([A-Z]{3})$/)?.[1
 const signed = (v) => { const s = Math.abs(v).toFixed(1); return s === '0.0' ? s : (v < 0 ? '−' : '+') + s; };
 const wl = (x) => x.n ? `${x.w} 勝 ${x.l} 敗` : '還沒有';
 const teamLink = (id) => `<a class="team" href="#team/${id}">${nameOf(id)}</a>`;
-const page = () => teamId() ? 'team' : ({ '#teams': 'teams', '#compare': 'compare', '#sim': 'sim', '#injury': 'injury', '#players': 'players' })[location.hash] || 'games';
+const page = () => teamId() ? 'team' : ({ '#teams': 'teams', '#compare': 'compare', '#sim': 'sim', '#real': 'real', '#injury': 'injury', '#players': 'players' })[location.hash] || 'games';
 
 function header() {
   const p = page(), f = state.favs;
@@ -28,7 +28,7 @@ function header() {
   const group = (conf) => `<h3>${conf}</h3><div class="checks">${IDS.filter((id) => TEAMS[id][1] === conf).map((id) =>
     `<label><input type="checkbox" id="f-${id}" data-fav="${id}" ${isFav(id) ? 'checked' : ''}>${nameOf(id)}</label>`).join('')}</div>`;
   return `<header><div class="bar"><strong class="brand">NBA 數據站</strong>
-    <nav aria-label="主選單">${link('games', '#games', '賽程')}${link('teams', '#teams', '球隊')}${link('players', '#players', '球員')}${link('compare', '#compare', '對比')}${link('injury', '#injury', '傷兵')}${link('sim', '#sim', '模擬')}</nav>
+    <nav aria-label="主選單">${link('games', '#games', '賽程')}${link('teams', '#teams', '球隊')}${link('players', '#players', '球員')}${link('compare', '#compare', '對比')}${link('injury', '#injury', '傷兵')}${link('sim', '#sim', '模擬')}${link('real', '#real', '真錢')}</nav>
     <button id="favs" class="fav" data-act="open" aria-expanded="${state.open}">${label}</button>
     ${state.open ? `<div class="panel" role="group" aria-label="選擇喜好球隊">${group('東區')}${group('西區')}
       <div class="row"><button id="clear" data-act="clear">全部取消</button><button id="done" class="on" data-act="open">完成</button></div></div>` : ''}
@@ -368,12 +368,13 @@ function sheetRefresh(g, box) {
   for (const el of box.querySelectorAll('[data-pair]')) { const a = now[el.dataset.pair]; el.children[0].textContent = a.toFixed(1); el.children[1].textContent = (10 - a).toFixed(1); }
 }
 
-// ---- 模擬投注：全部是假錢，只存在自己的瀏覽器 ----
+// ---- 投注紀錄：假錢（模擬）和真錢（自己去買，這裡只記帳），都只存在自己的瀏覽器 ----
+// 真錢的紀錄多一個 real: true；沒有這個標記的一律是假錢，所以以前的紀錄不用改
 const BETS = 'nba-bets';
 const readSim = () => { try { const s = JSON.parse(localStorage.getItem(BETS)) || {}; return { budget: s.budget || 500, bets: Array.isArray(s.bets) ? s.bets : [] }; } catch { return { budget: 500, bets: [] }; } };
 const sim = readSim();
 const saveSim = () => { try { localStorage.setItem(BETS, JSON.stringify(sim)); } catch {} autoSave(); };
-addEventListener('storage', (e) => { if (e.key === BETS) { Object.assign(sim, readSim()); if (page() === 'sim') render(); } }); // 同時開兩個分頁時，紀錄保持一致
+addEventListener('storage', (e) => { if (e.key === BETS) { Object.assign(sim, readSim()); if (['sim', 'real'].includes(page())) render(); } }); // 同時開兩個分頁時，紀錄保持一致
 const odds = {}; // 輸入中的賠率：{ 比賽編號: { 球隊: 賠率 } }
 const gameOf = (id) => games.find((g) => g.id === id);
 const money = (v) => Math.round(Math.abs(v)).toLocaleString('en-US');
@@ -381,8 +382,16 @@ const plus = (v) => (Math.round(v) < 0 ? '−' : Math.round(v) > 0 ? '+' : '') +
 const betGames = (b) => legsOf(b).map((x) => gameOf(x.game));
 const firstGame = (b) => betGames(b).filter(Boolean).sort((x, y) => x.time.localeCompare(y.time))[0]; // 過關算在最早開打那場的日期
 const refunded = (b) => betGames(b).every((g) => g?.postponed);
-const spent = (day) => sum(sim.bets.filter((b) => { const g = firstGame(b); return g && dayOf(g.time) === day && !refunded(b); }).map((b) => b.stake));
+const isReal = (b) => b.real === true;
+const started = (g) => Date.now() >= Date.parse(g.time);
+let kind = 'fake'; // 賽程頁現在要記哪一種；每次打開網站都從假錢開始，避免誤記成真錢
+const realNow = () => page() === 'real' || (page() !== 'sim' && kind === 'real'); // 在模擬頁、真錢頁就固定是那一種
+const kindPick = (at) => `<div class="days kinds" role="group" aria-label="這筆是真錢還是假錢">${[['fake', '假錢（模擬）'], ['real', '真錢（已去買）']].map(([v, t]) => `<button id="${at}-${v}" data-kind="${v}" class="${kind === v ? 'on' : ''}" aria-pressed="${kind === v}">${t}</button>`).join('')}</div>`;
+const minStake = (real) => real ? 10 : 100;
+const paid = (day) => sum(sim.bets.filter((b) => { const g = firstGame(b); return isReal(b) && g && dayOf(g.time) === day && !refunded(b); }).map((b) => b.stake)); // 當天記了多少真錢
+const spent = (day) => sum(sim.bets.filter((b) => { const g = firstGame(b); return !isReal(b) && g && dayOf(g.time) === day && !refunded(b); }).map((b) => b.stake)); // 每天預算只算假錢
 const product = (a) => a.reduce((x, y) => x * y, 1);
+let lateOpen = null; // 打完的比賽，哪一場的「補記」是展開的；render 重畫後才不會收起來
 const minLegs = {}; // 每場的「過關數」：運彩賽事編號旁的小數字，1 可單場買，2、3 要湊滿關數
 const SLIP = 'nba-slip'; // 還沒買的過關單，重新整理後還在
 let slip = (() => { try { const a = JSON.parse(localStorage.getItem(SLIP)); return Array.isArray(a) ? a.filter((x) => TEAMS[x?.team] && x.odds > 1 && [1, 2, 3].includes(x.min)) : []; } catch { return []; } })();
@@ -399,61 +408,67 @@ function verdict(g, id) {
 }
 
 function betBox(g) {
-  if (Date.now() >= Date.parse(g.time)) return '<div class="bet"><h3>模擬投注</h3><p class="hint">比賽已經開打，不能再下注，這樣紀錄才公平。</p></div>';
+  const late = started(g), real = late || realNow(); // 開打後只能補記真錢，假錢不能補，這樣模擬才公平
   const day = dayOf(g.time), left = Math.max(0, sim.budget - spent(day)), mineBets = sim.bets.filter((b) => legsOf(b).some((x) => x.game === g.id)), need = minLegs[g.id];
-  const side = (id) => `<div class="betside"><label for="odd-${id}"><b>${nameOf(id)}</b>賠率${isSure(g, id) ? '<span class="tag">有把握</span>' : ''}</label>
+  const side = (id) => `<div class="betside"><label for="odd-${id}"><b>${nameOf(id)}</b>賠率${!g.final && isSure(g, id) ? '<span class="tag">有把握</span>' : ''}</label>
       <input id="odd-${id}" type="number" inputmode="decimal" min="1.01" max="50" step="0.01" placeholder="例如 1.75" data-odd="${id}" value="${odds[g.id]?.[id] ?? ''}">
-      <p class="hint" id="ev-${id}" aria-live="polite">${verdict(g, id)}</p>${need === 1 ? `<button id="buy-${id}" data-buy="${id}">單場模擬買${nameOf(id)}</button>` : ''}<button id="leg-${id}" data-leg="${id}">把${nameOf(id)}加入過關單</button></div>`;
-  return `<div class="bet" data-game-id="${g.id}"><h3>模擬投注（假錢）</h3>
-    <p class="hint">照台灣運彩「不讓分」的賠率輸入。${short(day)} 還可以用 ${money(left)} 元。</p>
+      <p class="hint" id="ev-${id}" aria-live="polite">${verdict(g, id)}</p>${need === 1 ? `<button id="buy-${id}" data-buy="${id}">${real ? `記下真錢買${nameOf(id)}` : `單場模擬買${nameOf(id)}`}</button>` : ''}<button id="leg-${id}" data-leg="${id}">把${nameOf(id)}加入過關單</button></div>`;
+  const had = (name, list) => list.length ? `<p>${name}：${list.map((b) => b.legs ? `${b.legs.length} 關（${b.legs.map((x) => nameOf(x.team)).join('、')}）${money(b.stake)} 元` : `${nameOf(b.team)} ${money(b.stake)} 元（${b.odds.toFixed(2)}）`).join('、')}。<a href="${isReal(list[0]) ? '#real' : '#sim'}">看全部紀錄</a></p>` : '';
+  return `<div class="bet${real ? ' real' : ''}" data-game-id="${g.id}"><h3>${late ? '補記真錢投注' : real ? '記錄真錢投注' : '模擬投注（假錢）'}</h3>
+    ${late ? `<p class="hint">比賽已經開打，不能再模擬投注。如果開賽前已經用真錢買了，可以在這裡補記。</p>` : kindPick('kind')}
+    <p class="hint">${real ? `這裡只記帳，不會幫你下注。請先到台灣運彩買好，再照彩券上的賠率和金額填。${short(day)} 已記真錢 ${money(paid(day))} 元。` : `照台灣運彩「不讓分」的賠率輸入。${short(day)} 還可以用 ${money(left)} 元。`}</p>
     <label class="stake need" for="need">過關數 <select id="need" data-need="1"><option value="">請選擇</option>${[[1, '1（可單場買）'], [2, '2（至少兩場一起買）'], [3, '3（至少三場一起買）']].map(([v, t]) => `<option value="${v}" ${need === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
     <p class="hint">看運彩賽事編號旁邊的小數字。${need > 1 ? `這場不能單買，要和其他比賽湊滿 ${need} 場，全部猜對才算贏。` : ''}</p>
     <div class="betsides">${side(g.away)}${side(g.home)}</div>
-    ${need === 1 ? `<label class="stake" for="stake">單場金額 <input id="stake" type="number" inputmode="numeric" min="100" step="10" value="${Math.min(100, left)}"> 元</label>` : ''}
+    ${need === 1 ? `<label class="stake" for="stake">${real ? '真錢金額' : '單場金額'} <input id="stake" type="number" inputmode="numeric" min="${minStake(real)}" step="10" value="${real ? '' : Math.min(100, left)}"> 元</label>` : ''}
     <p id="bet-msg" class="err" role="alert"></p>
-    ${mineBets.length ? `<p>已模擬買：${mineBets.map((b) => b.legs ? `${b.legs.length} 關（${b.legs.map((x) => nameOf(x.team)).join('、')}）${money(b.stake)} 元` : `${nameOf(b.team)} ${money(b.stake)} 元（${b.odds.toFixed(2)}）`).join('、')}。<a href="#sim">看全部紀錄</a></p>` : ''}</div>`;
+    ${had('已模擬買（假錢）', mineBets.filter((b) => !isReal(b)))}${had('已記真錢', mineBets.filter(isReal))}</div>`;
 }
+
+const betFacts = (g, id) => ({ p: chance(g, id), ...(g.final ? { sure: false, late: true } : { sure: isSure(g, id) }) }); // 打完才補記的，評分表已經變了，不能算「有把握」
 
 function buy(g, id) {
   const msg = (t) => { document.getElementById('bet-msg').textContent = t; };
-  const o = odds[g.id]?.[id], stake = parseFloat(document.getElementById('stake').value), left = sim.budget - spent(dayOf(g.time));
-  if (Date.now() >= Date.parse(g.time)) return msg('比賽已經開打，不能再下注。');
+  const real = started(g) || realNow(), o = odds[g.id]?.[id], stake = parseFloat(document.getElementById('stake').value), left = sim.budget - spent(dayOf(g.time));
+  if (real !== !!document.querySelector('.bet.real #stake')) return render(); // 畫面停在開打前那一種（例如剛好開賽），先重畫，不要記錯
   if (!o) return msg(`請先輸入${nameOf(id)}的賠率，要大於 1。`);
-  if (!(stake >= 100)) return msg('金額至少 100 元。');
-  if (stake > left) return msg(`超過當天預算，還可以用 ${money(Math.max(0, left))} 元。想省著用是好事，不必每天花完。`);
-  sim.bets.push({ id: Date.now(), game: g.id, team: id, odds: o, stake, p: chance(g, id), sure: isSure(g, id), min: 1 });
+  if (!(stake >= minStake(real))) return msg(`請填金額，至少 ${minStake(real)} 元。`);
+  if (!real && stake > left) return msg(`超過當天預算，還可以用 ${money(Math.max(0, left))} 元。想省著用是好事，不必每天花完。`);
+  sim.bets.push({ id: Date.now(), game: g.id, team: id, odds: o, stake, ...betFacts(g, id), min: 1, ...(real ? { real: true } : {}) });
   saveSim(); render();
 }
 
 // 過關單：先把每場加進來，湊滿關數再一起買，全部猜對才贏
 function addLeg(g, id) {
   const msg = (t) => { document.getElementById('bet-msg').textContent = t; }, o = odds[g.id]?.[id];
-  if (Date.now() >= Date.parse(g.time)) return msg('比賽已經開打，不能再下注。');
+  const late = started(g);
+  if (late && !document.querySelector('.bet.real[data-game-id]')) return render();
   if (!minLegs[g.id]) { msg('請先選過關數（運彩賽事編號旁邊的小數字）。'); document.getElementById('need').focus(); return; }
   if (!o) return msg(`請先輸入${nameOf(id)}的賠率，要大於 1。`);
   if (slip.length >= 8 && !slip.some((x) => x.game === g.id)) return msg('過關單最多放 8 場。');
   slip = [...slip.filter((x) => x.game !== g.id), { game: g.id, team: id, odds: o, min: minLegs[g.id] }]; // 同一場只能選一隊
+  if (late) kind = 'real';
   saveSlip(); render();
 }
 const slipNow = () => slip.map((x) => ({ ...x, g: gameOf(x.game) })).filter((x) => x.g);
 
 function slipBox() {
-  const legs = slipNow();
+  const legs = slipNow(), real = realNow();
   if (!legs.length) return '';
   const need = slipNeed(legs), rate = product(legs.map((x) => x.odds)), p = product(legs.map((x) => chance(x.g, x.team))), back = p * rate, day = dayOf([...legs].sort((a, b) => a.g.time.localeCompare(b.g.time))[0].g.time), left = Math.max(0, sim.budget - spent(day));
-  return `<div class="bet slip"><h3>過關單（假錢）</h3><ul>${legs.map((x) => `<li><span><b>${nameOf(x.team)}</b> ${x.odds.toFixed(2)}${isSure(x.g, x.team) ? '<span class="tag">有把握</span>' : ''}<br><small>${short(dayOf(x.g.time))} ${timeOf(x.g)} ${nameOf(x.g.away)}對${nameOf(x.g.home)}，過關數 ${x.min}${Date.now() >= Date.parse(x.g.time) ? '，<b class="neg">已開打</b>' : ''}</small></span><button data-unleg="${x.game}" aria-label="把${nameOf(x.team)}移出過關單">移除</button></li>`).join('')}</ul>
+  return `<div class="bet slip${real ? ' real' : ''}"><h3>過關單（${real ? '真錢' : '假錢'}）</h3>${['sim', 'real'].includes(page()) ? '' : kindPick('slip')}<ul>${legs.map((x) => `<li><span><b>${nameOf(x.team)}</b> ${x.odds.toFixed(2)}${isSure(x.g, x.team) ? '<span class="tag">有把握</span>' : ''}<br><small>${short(dayOf(x.g.time))} ${timeOf(x.g)} ${nameOf(x.g.away)}對${nameOf(x.g.home)}，過關數 ${x.min}${Date.now() >= Date.parse(x.g.time) ? '，<b class="neg">已開打</b>' : ''}</small></span><button data-unleg="${x.game}" aria-label="把${nameOf(x.team)}移出過關單">移除</button></li>`).join('')}</ul>
     ${legs.length < need ? `<p>還差 <b>${need - legs.length}</b> 場才能買，請到賽程頁再加其他比賽。</p>` : `<p>總賠率 <b>${rate.toFixed(2)}</b>，${legs.length} 場全對的機率約 ${pct(p)}。每投 100 元平均拿回 <b class="${back >= 1 ? 'pos' : 'neg'}">${Math.round(back * 100)} 元</b>，${back >= 1 ? '划算' : '不划算'}</p>
-    <label class="stake" for="slip-stake">金額 <input id="slip-stake" type="number" inputmode="numeric" min="100" step="10" value="${Math.min(100, left)}"> 元</label><p class="hint">算在 ${short(day)} 的預算，還可以用 ${money(left)} 元。錯一場就全輸。</p>
-    <button data-buyslip="1">模擬買 ${legs.length} 關</button>`}<p id="slip-msg" class="err" role="alert"></p></div>`;
+    <label class="stake" for="slip-stake">金額 <input id="slip-stake" type="number" inputmode="numeric" min="${minStake(real)}" step="10" value="${real ? '' : Math.min(100, left)}"> 元</label><p class="hint">${real ? `只記帳，不會幫你下注。${short(day)} 已記真錢 ${money(paid(day))} 元。` : `算在 ${short(day)} 的預算，還可以用 ${money(left)} 元。`}錯一場就全輸。</p>
+    <button data-buyslip="1">${real ? `記下真錢買 ${legs.length} 關` : `模擬買 ${legs.length} 關`}</button>`}<p id="slip-msg" class="err" role="alert"></p></div>`;
 }
 
 function buySlip() {
-  const msg = (t) => { document.getElementById('slip-msg').textContent = t; }, legs = slipNow();
-  if (legs.some((x) => Date.now() >= Date.parse(x.g.time) || x.g.final)) return msg('有比賽已經開打，請先移除那一場。');
+  const msg = (t) => { document.getElementById('slip-msg').textContent = t; }, legs = slipNow(), real = realNow();
+  if (!real && legs.some((x) => started(x.g) || x.g.final)) return msg('有比賽已經開打，請先移除那一場。');
   if (legs.some((x) => x.g.postponed)) return msg('有比賽延期，請先移除那一場。');
-  const id = Date.now(), stake = parseFloat(document.getElementById('slip-stake').value), b = { id, stake, legs: legs.map(({ g, ...x }) => ({ ...x, p: chance(g, x.team), sure: isSure(g, x.team) })) }, left = sim.budget - spent(dayOf(firstGame(b).time));
-  if (!(stake >= 100)) return msg('金額至少 100 元。');
-  if (stake > left) return msg(`超過當天預算，還可以用 ${money(Math.max(0, left))} 元。想省著用是好事，不必每天花完。`);
+  const id = Date.now(), stake = parseFloat(document.getElementById('slip-stake').value), b = { id, stake, legs: legs.map(({ g, ...x }) => ({ ...x, ...betFacts(g, x.team) })), ...(real ? { real: true } : {}) }, left = sim.budget - spent(dayOf(firstGame(b).time));
+  if (!(stake >= minStake(real))) return msg(`請填金額，至少 ${minStake(real)} 元。`);
+  if (!real && stake > left) return msg(`超過當天預算，還可以用 ${money(Math.max(0, left))} 元。想省著用是好事，不必每天花完。`);
   sim.bets.push(b); slip = []; saveSlip(); saveSim(); render();
 }
 
@@ -473,7 +488,7 @@ const store = (mode, run) => new Promise((ok, no) => {
 function backupText() { // 比賽、結果、拿回 只是方便你打開檔案時看，匯入時不會用到
   const bets = sim.bets.map((b) => {
     const back = settle(b, gameOf);
-    return { ...b, 比賽: betGames(b).map((g) => g ? `${dayOf(g.time)} ${nameOf(g.away)}對${nameOf(g.home)}` : '').join('、'), 結果: back === null ? '等待結果' : refunded(b) ? '延期退回' : back > 0 ? '贏' : '輸', 拿回: back };
+    return { ...b, 類型: isReal(b) ? '真錢' : '假錢', 比賽: betGames(b).map((g) => g ? `${dayOf(g.time)} ${nameOf(g.away)}對${nameOf(g.home)}` : '').join('、'), 結果: back === null ? '等待結果' : refunded(b) ? '延期退回' : back > 0 ? '贏' : '輸', 拿回: back };
   });
   return JSON.stringify({ type: 'nba-bets', version: 1, saved: new Date().toISOString(), budget: sim.budget, bets, injuries: hurt, dpms }, null, 2);
 }
@@ -484,9 +499,9 @@ function parseBackup(text) {
   if (d?.type !== 'nba-bets' || !Array.isArray(d.bets)) throw new Error('格式不符');
   const num = (v) => typeof v === 'number' && Number.isFinite(v);
   const okLeg = (x) => x && num(x.game) && TEAMS[x.team] && num(x.odds) && x.odds > 1 && x.odds <= 50 && num(x.p) && x.p >= 0 && x.p <= 1;
-  const leg = ({ game, team, odds, p, sure, min }) => ({ game, team, odds, p, sure: sure === true, ...([1, 2, 3].includes(min) ? { min } : {}) });
-  const bets = d.bets.filter((b) => b && num(b.id) && num(b.stake) && b.stake >= 100 && (b.legs === undefined ? okLeg(b) : Array.isArray(b.legs) && b.legs.length >= 2 && b.legs.length <= 8 && b.legs.every(okLeg)))
-    .map((b) => b.legs ? { id: b.id, stake: b.stake, legs: b.legs.map(leg) } : { id: b.id, stake: b.stake, ...leg(b) });
+  const leg = ({ game, team, odds, p, sure, min, late }) => ({ game, team, odds, p, sure: sure === true, ...(late === true ? { late: true } : {}), ...([1, 2, 3].includes(min) ? { min } : {}) });
+  const bets = d.bets.filter((b) => b && num(b.id) && num(b.stake) && b.stake >= minStake(isReal(b)) && (b.legs === undefined ? okLeg(b) : Array.isArray(b.legs) && b.legs.length >= 2 && b.legs.length <= 8 && b.legs.every(okLeg)))
+    .map((b) => ({ id: b.id, stake: b.stake, ...(isReal(b) ? { real: true } : {}), ...(b.legs ? { legs: b.legs.map(leg) } : leg(b)) }));
   const day = (t) => /^\d{4}-\d\d-\d\d$/.test(t) ? t : '', str = (t, n) => typeof t === 'string' ? t.slice(0, n) : '', opt = (v) => num(v) ? v : undefined;
   const all = Array.isArray(d.injuries) ? d.injuries : []; // 舊的存檔沒有傷兵名單
   const injuries = all.filter((x) => x && num(x.id) && TEAMS[x.team] && str(x.name, 30))
@@ -553,7 +568,7 @@ async function resumeBackup() { // 打開網站時接回上次的檔案
 function download() {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([backupText()], { type: 'application/json' }));
-  a.download = `NBA模擬投注紀錄-${dayOf(Date.now())}.json`;
+  a.download = `NBA投注紀錄-${dayOf(Date.now())}.json`;
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
@@ -563,7 +578,7 @@ async function backupAction(act) {
     if (act === 'export') return download();
     if (act === 'import') return document.getElementById('bk-file').click();
     if (act === 'pick') {
-      const file = await showSaveFilePicker({ suggestedName: `NBA模擬投注紀錄-${dayOf(Date.now())}.json`, startIn: 'documents', types: [{ description: '模擬投注紀錄', accept: { 'application/json': ['.json'] } }] });
+      const file = await showSaveFilePicker({ suggestedName: `NBA投注紀錄-${dayOf(Date.now())}.json`, startIn: 'documents', types: [{ description: '投注紀錄', accept: { 'application/json': ['.json'] } }] });
       backup.file = file; backup.state = 'on';
       await store('readwrite', (s) => s.put(file, 'file'));
       return autoSave();
@@ -592,8 +607,8 @@ function backupBox() {
   return `<p>${text}</p><div class="row left">${buttons}${manual}</div>${backup.msg ? `<p class="hint">${backup.msg}</p>` : ''}`;
 }
 
-function simPage() {
-  const rows = sim.bets.map((b) => { const legs = legsOf(b); return { ...b, g: firstGame(b), back: settle(b, gameOf), off: refunded(b), odds: product(legs.map((x) => x.odds)), p: product(legs.map((x) => x.p)), sure: legs.every((x) => x.sure) }; }).sort((a, b) => (b.g?.time || '').localeCompare(a.g?.time || '') || b.id - a.id);
+function betsPage(real) { // 模擬頁和真錢頁用同一個版面，但只拿自己那一種紀錄來算
+  const rows = sim.bets.filter((b) => isReal(b) === real).map((b) => { const legs = legsOf(b); return { ...b, g: firstGame(b), back: settle(b, gameOf), off: refunded(b), odds: product(legs.map((x) => x.odds)), p: product(legs.map((x) => x.p)), sure: legs.every((x) => x.sure), late: legs.some((x) => x.late) }; }).sort((a, b) => (b.g?.time || '').localeCompare(a.g?.time || '') || b.id - a.id);
   const total = (list) => {
     const done = list.filter((b) => b.back !== null && !b.off), put = sum(done.map((b) => b.stake)), net = sum(done.map((b) => b.back)) - put;
     return { n: done.length, put, net, hit: done.filter((b) => b.back > 0).length, rate: put ? (put + net) / put : 0 };
@@ -607,22 +622,24 @@ function simPage() {
     const legs = legsOf(b).map((x) => ({ ...x, g: gameOf(x.game) })).filter((x) => x.g), each = (f) => legs.map((x) => `<div class="legrow">${f(x)}</div>`).join('');
     const sign = (x) => !b.legs || (!x.g.final && !x.g.postponed) ? '' : x.g.postponed ? ' 延期' : x.team === (x.g.hs > x.g.as ? x.g.home : x.g.away) ? ' <span class="pos">✓</span>' : ' <span class="neg">✗</span>';
     const kind = b.legs ? `${b.legs.length} 關` : b.min === 1 ? '單場' : '沒填';
-    return `<tr><th scope="row">${short(dayOf(b.g.time))}</th><td class="tl">${each((x) => `<button class="plain" data-goto="${x.g.id}">${nameOf(x.g.away)}對${nameOf(x.g.home)}</button>`)}</td><td class="tl">${each((x) => `<b>${nameOf(x.team)}</b>${x.sure ? '<span class="tag">有把握</span>' : ''}${b.legs ? ` <small>${x.odds.toFixed(2)}</small>` : ''}${sign(x)}`)}</td><td>${kind}</td><td>${b.odds.toFixed(2)}</td><td>${money(b.stake)}</td><td>${res}</td><td class="${b.back === null ? '' : color(b.back - b.stake)}">${b.back === null ? (open ? `<button data-unbet="${b.id}">取消</button>` : '—') : plus(b.back - b.stake)}</td></tr>`;
+    return `<tr><th scope="row">${short(dayOf(b.g.time))}</th><td class="tl">${each((x) => `<button class="plain" data-goto="${x.g.id}">${nameOf(x.g.away)}對${nameOf(x.g.home)}</button>`)}</td><td class="tl">${each((x) => `<b>${nameOf(x.team)}</b>${x.sure ? '<span class="tag">有把握</span>' : ''}${b.legs ? ` <small>${x.odds.toFixed(2)}</small>` : ''}${sign(x)}`)}</td><td>${kind}</td><td>${b.odds.toFixed(2)}</td><td>${money(b.stake)}</td><td>${res}</td><td class="${b.back === null ? '' : color(b.back - b.stake)}">${b.back === null ? (open && !real ? `<button data-unbet="${b.id}">取消</button>` : '—') : plus(b.back - b.stake)}</td>${real ? `<td><button data-unbet="${b.id}" aria-label="刪除${short(dayOf(b.g.time))}${legs.map((x) => nameOf(x.team)).join('、')}這筆真錢紀錄">刪除</button></td>` : ''}</tr>`;
   };
-  const note = !all.n ? '還沒有結算的紀錄。到賽程頁選一場還沒打的比賽，輸入運彩賠率就能開始。'
+  const note = real ? (!all.n ? '還沒有已結算的真錢紀錄。先自己到台灣運彩買好，再到賽程頁點那場比賽，選「真錢（已去買）」記下來。'
+      : `${all.n < 30 ? `目前只有 ${all.n} 筆，輸贏多半是運氣。` : ''}到目前為止，真錢${all.net < 0 ? `虧了 ${money(all.net)} 元` : all.net > 0 ? `賺了 ${money(all.net)} 元，但不代表之後也會賺` : '不賺不賠'}。`)
+    : !all.n ? '還沒有結算的紀錄。到賽程頁選一場還沒打的比賽，輸入運彩賠率就能開始。'
     : all.n < 30 ? `目前只有 ${all.n} 筆，輸贏多半是運氣。至少累積 30 筆再看，100 筆以上才比較可靠。`
     : all.net < 0 ? '照這個結果，用真錢會虧損。' : '目前是賺的，但運氣成分仍然很大，不代表用真錢也會賺。';
-  return `<div class="head"><div><h1>模擬投注</h1><p>全部是假錢，用來驗證預測在真實賠率下會不會賺</p></div>
-      <label class="stake" for="budget">每天預算 <input id="budget" type="number" inputmode="numeric" min="100" step="100" value="${sim.budget}"> 元</label></div>
+  return `${real ? '<div class="head realhead"><div><h1>真錢投注</h1><p>自己到台灣運彩買的，這裡只記帳，不會幫你下注</p></div></div>' : `<div class="head"><div><h1>模擬投注</h1><p>全部是假錢，用來驗證預測在真實賠率下會不會賺</p></div>
+      <label class="stake" for="budget">每天預算 <input id="budget" type="number" inputmode="numeric" min="100" step="100" value="${sim.budget}"> 元</label></div>`}
     <div class="tiles">${tile('結算輸贏', all.n ? plus(all.net) + ' 元' : '—', '已結算的比賽', all.n ? color(all.net) : '')}${tile('回收率', all.n ? pct(all.rate) : '—', '100% 才保本')}${tile('猜對', all.n ? pct(all.hit / all.n) : '—', `${all.n} 筆中 ${all.hit} 筆`)}${tile('等待結果', rows.filter((b) => b.back === null && b.g).length + ' 筆', `共 ${money(sum(rows.filter((b) => b.back === null && b.g).map((b) => b.stake)))} 元`)}</div>
     <p class="note">${note}</p>
-    ${slip.length ? `<section><h2>還沒買的過關單</h2><div class="card pad">${slipBox()}</div></section>` : ''}
+    ${slip.length ? `<section><h2>${real ? '還沒記下的過關單' : '還沒買的過關單'}</h2><div class="card pad">${slipBox()}</div></section>` : ''}
     ${rows.length ? `<section><h2>哪一種投法比較好</h2><div class="card scroll"><table class="wide sm"><thead><tr>${['投法', '筆數', '猜對', '投入', '輸贏', '回收率'].map((x) => `<th scope="col">${x}</th>`).join('')}</tr></thead><tbody>
-      ${line('單場', rows.filter((b) => !b.legs && b.min === 1))}${line('過關（全對才贏）', rows.filter((b) => b.legs))}${rows.some((b) => !b.legs && b.min !== 1) ? line('沒填過關數（不確定能不能單買）', rows.filter((b) => !b.legs && b.min !== 1)) : ''}${line('有把握的比賽', rows.filter((b) => b.sure))}${line('其他比賽', rows.filter((b) => !b.sure))}${line('划算（勝率 × 賠率 ≥ 1）', rows.filter((b) => b.p * b.odds >= 1))}${line('不划算', rows.filter((b) => b.p * b.odds < 1))}</tbody></table></div></section>
-    <section><h2>全部紀錄</h2><div class="card scroll"><table class="wide sm"><thead><tr><th scope="col">日期</th><th scope="col" class="tl">比賽</th><th scope="col" class="tl">買的球隊</th>${['過關數', '賠率', '金額', '結果', '輸贏'].map((x) => `<th scope="col">${x}</th>`).join('')}</tr></thead><tbody>${rows.map(bet).join('')}</tbody></table></div></section>
-    <div class="row left"><button id="wipe" data-wipe="1">清除全部紀錄</button></div>` : ''}
-    <section><h2>紀錄備份（含傷兵名單和貼上的 DPM）</h2><div class="card pad"><div id="backup" aria-live="polite">${backupBox()}</div><input id="bk-file" type="file" accept=".json,application/json" aria-label="選擇要匯入的紀錄檔" hidden></div></section>
-    <p class="foot">紀錄存在這個瀏覽器，換裝置時請用匯出和匯入搬過去。過關的每一場都要猜對才算贏，延期的那場賠率算 1。開賽後不能補下或取消，比賽打完後，下一次更新就會自動結算。未滿 18 歲不得購買運動彩券。</p>`;
+      ${line('單場', rows.filter((b) => !b.legs && b.min === 1))}${line('過關（全對才贏）', rows.filter((b) => b.legs))}${rows.some((b) => !b.legs && b.min !== 1) ? line('沒填過關數（不確定能不能單買）', rows.filter((b) => !b.legs && b.min !== 1)) : ''}${line('有把握的比賽', rows.filter((b) => b.sure && !b.late))}${line('其他比賽', rows.filter((b) => !b.sure && !b.late))}${line('划算（勝率 × 賠率 ≥ 1）', rows.filter((b) => b.p * b.odds >= 1))}${line('不划算', rows.filter((b) => b.p * b.odds < 1))}</tbody></table></div></section>
+    <section><h2>全部紀錄</h2><div class="card scroll"><table class="wide sm"><thead><tr><th scope="col">日期</th><th scope="col" class="tl">比賽</th><th scope="col" class="tl">買的球隊</th>${['過關數', '賠率', '金額', '結果', '輸贏', ...(real ? ['修改'] : [])].map((x) => `<th scope="col">${x}</th>`).join('')}</tr></thead><tbody>${rows.map(bet).join('')}</tbody></table></div></section>
+    <div class="row left"><button id="wipe" data-wipe="${real ? 'real' : 'fake'}">清除全部${real ? '真錢' : '模擬'}紀錄</button></div>` : ''}
+    <section><h2>紀錄備份（真錢、假錢、傷兵名單和貼上的 DPM 存在同一個檔案）</h2><div class="card pad"><div id="backup" aria-live="polite">${backupBox()}</div><input id="bk-file" type="file" accept=".json,application/json" aria-label="選擇要匯入的紀錄檔" hidden></div></section>
+    <p class="foot">紀錄存在這個瀏覽器，換裝置時請用匯出和匯入搬過去。過關的每一場都要猜對才算贏，延期的那場賠率算 1。${real ? '填錯了就按「刪除」再重記一次。' : '開賽後不能補下或取消。'}比賽打完後，下一次更新就會自動結算。未滿 18 歲不得購買運動彩券。</p>`;
 }
 
 function scoreboard() {
@@ -666,6 +683,7 @@ function detail(g) {
     const f = forecast(g);
     if (f) body += `<p class="hint">賽前預測：${nameOf(f.pick)} ${f.top}%${f.toss ? '（五五波）' : ''}，${guessed(g, f) ? '猜對' : '猜錯'}</p>`;
   } else if (g.final) body = '<p class="note">這場比賽沒有提供各節得分。</p>';
+  if (g.final && pred.home.has(g.id)) body += `<details class="late" ${lateOpen === g.id ? 'open' : ''} data-late="${g.id}"><summary>補記這場的真錢投注</summary>${betBox(g)}${slipBox()}</details>`;
   return `<div class="detail"><div class="card"><div class="score" style="background:${c}">
       <div><small>客隊　${rec(g.away)}</small><strong>${nameOf(g.away)}</strong></div><div class="big">${mid}</div><div class="r"><small>主隊　${rec(g.home)}</small><strong>${nameOf(g.home)}</strong></div>
     </div><div class="body">${body}</div></div>${boxCard(g)}</div>`;
@@ -688,7 +706,7 @@ function marketBox(g) {
   const side = (id, o, w) => `<span><b>${nameOf(id)}</b> ${o.toFixed(2)}<small>換算勝率 ${w}%</small></span>`;
   return `<div class="market"><h3>國際平均賠率</h3><div class="odds">${side(g.away, m.a, m.a100)}${side(g.home, m.h, m.h100)}</div>
     <p>${top <= 52 ? '市場認為兩隊勢均力敵。' : `市場看好${nameOf(fav)}（${top}%）。`}${compare}</p>
-    <p class="hint">${m.n} 家國際莊家的平均，${short(dayOf(m.at))} ${clock(m.at)} 更新${Date.now() >= Date.parse(g.time) ? '（開賽前最後一次）' : ''}。勝率已扣掉莊家抽水。只供對照，下面的模擬投注仍要填台灣運彩的賠率。</p></div>`;
+    <p class="hint">${m.n} 家國際莊家的平均，${short(dayOf(m.at))} ${clock(m.at)} 更新${Date.now() >= Date.parse(g.time) ? '（開賽前最後一次）' : ''}。勝率已扣掉莊家抽水。只供對照，下面的投注仍要填台灣運彩的賠率。</p></div>`;
 }
 
 // ---- 單場球員數據：每天一個小檔，看到那天的比賽才下載 ----
@@ -938,8 +956,9 @@ function comparePage() {
 function render() {
   const id = document.activeElement?.id;
   const top = document.querySelector('.panel')?.scrollTop;
+  lateOpen = +document.querySelector('.late[open]')?.dataset.late || null; // 重畫前先記住
   const p = page();
-  const body = !games.length ? '<h1>還沒有比賽資料</h1><p class="note">第一次自動更新完成後，這裡就會出現比賽。</p>' : p === 'team' ? teamPage() : p === 'teams' ? teamsPage() : p === 'compare' ? comparePage() : p === 'sim' ? simPage() : p === 'injury' ? injuryPage() : p === 'players' ? playersPage() : gamesPage();
+  const body = !games.length ? '<h1>還沒有比賽資料</h1><p class="note">第一次自動更新完成後，這裡就會出現比賽。</p>' : p === 'team' ? teamPage() : p === 'teams' ? teamsPage() : p === 'compare' ? comparePage() : p === 'sim' || p === 'real' ? betsPage(p === 'real') : p === 'injury' ? injuryPage() : p === 'players' ? playersPage() : gamesPage();
   const when = info.updated ? new Date(info.updated).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', dateStyle: 'medium', timeStyle: 'short', hour12: false }) : '';
   app.innerHTML = `${header()}<main>${body}</main><footer>${when ? `資料更新：${when}　` : ''}數據來源：BALLDONTLIE${info.odds ? '、The Odds API（國際賠率）' : ''}。本站為個人製作，與 NBA 官方無關。</footer>`;
   if (id) document.getElementById(id)?.focus({ preventScroll: true });
@@ -962,7 +981,8 @@ app.addEventListener('click', (e) => {
   if (d.unleg) { slip = slip.filter((x) => x.game !== +d.unleg); saveSlip(); render(); return; }
   if (d.buyslip) { buySlip(); return; }
   if (d.buy) { buy(gameOf(+b.closest('.bet').dataset.gameId), d.buy); return; }
-  if (d.unbet) { sim.bets = sim.bets.filter((x) => x.id !== +d.unbet); saveSim(); }
+  if (d.kind) { kind = d.kind; render(); return; }
+  if (d.unbet) { if (isReal(sim.bets.find((x) => x.id === +d.unbet) || {}) && !confirm('確定刪除這筆真錢紀錄嗎？刪除後無法復原。')) return; sim.bets = sim.bets.filter((x) => x.id !== +d.unbet); saveSim(); }
   if (b.type === 'submit' && b.form) return; // 由表單的 submit 處理
   if (d.hdel) { const x = hurt.find((y) => y.id === +d.hdel); if (!x || !confirm(`確定把 ${x.name} 移出名單嗎？`)) return; hurt = hurt.filter((y) => y !== x); if (editing === x.id) editing = null; saveHurt(); render(); return; }
   if (d.hread) { pasted = readPaste(document.getElementById('h-paste').value, document.getElementById('h-us').checked); render(); return; }
@@ -971,7 +991,7 @@ app.addEventListener('click', (e) => {
   if (d.hadd) { const f = feed().find((y) => y.id === +d.hadd); editing = null; draft = { ...f, reason: partText(f.part), since: '', back: f.back || (f.game && f.status === 'out' ? shift(f.game, 1) : '') }; delete draft.id; draft = fillHurt([draft], players(), games).list[0]; render(); document.getElementById('h-dpm').focus(); return; }
   if (d.hedit || d.hcancel) { draft = null; editing = d.hedit ? +d.hedit : null; render(); document.getElementById('h-name').focus(); return; }
   if (d.backup) { backupAction(d.backup); return; }
-  if (d.wipe) { if (!confirm(`確定清除全部模擬投注紀錄嗎？${backup.state === 'on' ? '檔案裡的投注紀錄也會一起清空，傷兵名單不受影響。' : ''}清除後無法復原，想保留請先匯出。`)) return; sim.bets = []; saveSim(); }
+  if (d.wipe) { const real = d.wipe === 'real', name = real ? '真錢' : '模擬'; if (!confirm(`確定清除全部${name}投注紀錄嗎？${real ? '模擬' : '真錢'}紀錄和傷兵名單不受影響。${backup.state === 'on' ? `存檔裡的${name}紀錄也會一起清空。` : ''}清除後無法復原，想保留請先匯出。`)) return; sim.bets = sim.bets.filter((b) => isReal(b) !== real); saveSim(); }
   if (d.addout || d.delout) {
     const box = b.closest('.sheet'), g = games.find((x) => x.id === +box.dataset.gameId), mine = (sheet.games[g.id] ??= {});
     const outs = (mine.outs ??= []);
@@ -1013,7 +1033,7 @@ app.addEventListener('input', (e) => {
     for (const id of [g.away, g.home]) { // 評分改變時，「有把握」標記跟著更新
       const label = document.querySelector(`label[for="odd-${id}"]`);
       label?.querySelector('.tag')?.remove();
-      if (label && isSure(g, id)) label.insertAdjacentHTML('beforeend', '<span class="tag">有把握</span>');
+      if (label && !g.final && isSure(g, id)) label.insertAdjacentHTML('beforeend', '<span class="tag">有把握</span>');
     }
   } else if (t.dataset.odd) {
     const g = gameOf(+t.closest('.bet').dataset.gameId), n = parseFloat(t.value);
@@ -1024,7 +1044,7 @@ app.addEventListener('input', (e) => {
 app.addEventListener('change', (e) => {
   const t = e.target;
   if (t.id === 'bk-file') {
-    t.files[0]?.text().then((text) => { backup.msg = merge(parseBackup(text)); }).catch(() => { backup.msg = '這個檔案不是模擬投注紀錄，沒有匯入。'; }).then(async () => { const m = backup.msg; await writing; backup.msg = m; render(); });
+    t.files[0]?.text().then((text) => { backup.msg = merge(parseBackup(text)); }).catch(() => { backup.msg = '這個檔案不是投注紀錄，沒有匯入。'; }).then(async () => { const m = backup.msg; await writing; backup.msg = m; render(); });
     return;
   }
   if (t.dataset.need) { minLegs[+t.closest('.bet').dataset.gameId] = +t.value || undefined; render(); return; }

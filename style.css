@@ -286,3 +286,11 @@ tbody .team { display: inline-flex; align-items: center; min-height: 43px; }
 @media (max-width: 600px) { .boxhead, .boxmsg { padding-left: 16px; padding-right: 16px; } .boxt th:first-child { padding-left: 16px; max-width: 132px; } }
 .dpmout { margin: 8px 0; padding: 12px 16px; border-radius: 6px; background: var(--soft); }
 .dpmout p { margin: 4px 0; }
+
+/* 真錢用橘框和淺黃底，和假錢一眼就分得出來 */
+.bet.real, .card.pad > .slip.real { padding: 16px; border: 2px solid var(--focus); border-radius: 8px; background: #FFFBEB; }
+.kinds { flex-wrap: wrap; }
+.real .kinds .on { background: #92400E; border-color: #92400E; }
+.realhead { padding-left: 14px; border-left: 6px solid var(--focus); }
+.late summary { min-height: 44px; display: flex; align-items: center; color: var(--blue); text-decoration: underline; cursor: pointer; }
+@media (max-width: 640px) { nav a { flex: 1; justify-content: center; padding: 0; white-space: nowrap; } } /* 選單有七項，手機上平均分配才不會折行 */
