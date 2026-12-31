@@ -1,5 +1,5 @@
 // 畫面：讀 data/games.json，依照「目前選了什麼」（state）重畫頁面
-import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, projectSeason, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, reflected, settle, legsOf, slipNeed, sameName, feedKey, findFeed, syncHurt, TRADED, fillHurt, playerFinder, estimateDpm, readDpms, addDpms, dpmFinder } from './stats.js?v=38';
+import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, projectSeason, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, reflected, settle, legsOf, slipNeed, sameName, feedKey, findFeed, syncHurt, TRADED, fillHurt, playerFinder, estimateDpm, readDpms, addDpms, dpmFinder } from './stats.js?v=39';
 
 const FAV = 'nba-favs';
 const app = document.getElementById('app');
@@ -674,7 +674,7 @@ function detail(g) {
   const c = colorOf(g.home);
   const live = liveOf(g);
   const mid = g.final ? `${g.as} : ${g.hs}` : live ? `${live.as} : ${live.hs}` : g.postponed ? '延期' : timeOf(g);
-  let body = `<p class="note">${g.postponed ? '這場比賽延期，新的時間確定後會自動更新。' : live ? `${liveBadge} ${periodText(live)}。比分在早上 7 點到下午 3 點約每 5 分鐘更新一次，重新整理頁面就能看到最新的。` : '比賽結束後，比分會在下一次更新時出現。'}</p>`;
+  let body = `<p class="note">${g.postponed ? '這場比賽延期，新的時間確定後會自動更新。' : live ? `${liveBadge} ${periodText(live)}。比分在早上 6 點到下午 4 點約每 5 分鐘更新一次，重新整理頁面就能看到最新的。` : '比賽結束後，比分會在下一次更新時出現。'}</p>`;
   if (live && [...live.aq, ...live.hq].some((x) => x != null)) {
     const n = Math.max(live.aq.length, live.hq.length);
     const names = Array.from({ length: n }, (_, i) => i < 4 ? `第${'一二三四'[i]}節` : n === 5 ? '延長' : `延長${i - 3}`);
@@ -777,7 +777,7 @@ function gamesPage() {
       <span class="${hw ? 'win' : ''}">${nameOf(g.home)}<i style="background:${colorOf(g.home)}">主場</i></span><span class="num ${hw ? 'win' : ''}">${g.final ? g.hs : live ? live.hs : f ? `<small>${f.toss ? '五五波' : `${nameOf(f.pick)} ${f.top}%`}</small>` : ''}</span>${live ? `<span class="mark">${liveBadge} <b>${periodText(live)}</b></span>` : mark(g) || marketLine(g)}</button>`;
   };
   return `<div class="head"><div><h1>${+day.slice(5, 7)} 月 ${+day.slice(8)} 日（${week(day)}）比賽</h1>
-      <p>每天早上 7 點到下午 3 點約每 5 分鐘更新一次，早上 6 點多、下午 3 點多、晚上 6 點多、9 點多和半夜 12 點多也會各更新兩次。時間皆為台灣時間</p>
+      <p>每天早上 6 點到下午 4 點約每 5 分鐘更新一次，晚上 6 點多、9 點多和半夜 12 點多也會更新。時間皆為台灣時間</p>
       <p class="fresh"><span>資料更新：<b>${info.updated ? `${short(dayOf(info.updated))} ${clock(info.updated)}` : '還沒有'}</b></span><a class="btn" href="${RUN}" target="_blank" rel="noopener" title="會開啟 GitHub，再按 Run workflow；只有站長的帳號可以執行">手動更新（站長用）</a></p></div>
       <div class="days"><button id="prev" data-day="${shift(day, -1)}">前一天</button><input id="date" type="date" aria-label="選擇日期" value="${day}"><button id="next" data-day="${shift(day, 1)}">後一天</button><button id="today" class="${day === today() ? 'on' : ''}" data-day="${today()}">今天</button><button id="latest" class="${day === info.latest ? 'on' : ''}" data-day="${info.latest}">最新結果</button></div></div>
     ${mine()}
