@@ -294,3 +294,13 @@ tbody .team { display: inline-flex; align-items: center; min-height: 43px; }
 .realhead { padding-left: 14px; border-left: 6px solid var(--focus); }
 .late summary { min-height: 44px; display: flex; align-items: center; color: var(--blue); text-decoration: underline; cursor: pointer; }
 @media (max-width: 640px) { nav a { flex: 1; justify-content: center; padding: 0; white-space: nowrap; } } /* 選單有七項，手機上平均分配才不會折行 */
+
+/* 表格太寬時的提示；球隊頁左右滑時隊名固定 */
+.scroll.more::before { content: '← 左右滑動看更多欄位 →'; position: sticky; left: 0; display: block; width: fit-content; padding: 8px 16px; color: var(--mute); font-size: 14px; }
+.fix th:first-child { position: sticky; left: 0; z-index: 1; background: inherit; }
+.fix tbody tr { background: #fff; }
+.fix tbody tr.hl { background: #FFE9B0; }
+.fix thead tr { background: var(--soft); }
+/* 比賽清單和詳細內容上下排列時，才需要「回到比賽列表」 */
+.tolist { display: none; }
+@media (max-width: 891px) { .tolist { display: block; position: sticky; bottom: 12px; z-index: 2; margin: 16px 0 0 auto; box-shadow: 0 4px 14px rgba(20, 33, 61, .25); } html:has(.tolist) { scroll-padding-bottom: 72px; } }
