@@ -1,0 +1,17 @@
+{
+  "id": "/nba-stats/",
+  "name": "NBA 數據站",
+  "short_name": "NBA 數據站",
+  "description": "NBA 每日比分、賽程、球員數據、球隊排名與對比",
+  "lang": "zh-Hant-TW",
+  "start_url": "../../",
+  "scope": "../../",
+  "display": "standalone",
+  "background_color": "#F8FAFC",
+  "theme_color": "#1E3A8A",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-mask-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
