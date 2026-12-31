@@ -1,4 +1,4 @@
-{"updated":"2026-12-31T22:25:28.856Z","season":2026,"injuries":{"updated":"2026-12-31T22:25:28.856Z","list":[
+{"updated":"2026-12-31T22:30:53.890Z","season":2026,"injuries":{"updated":"2026-12-31T22:30:53.890Z","list":[
 {"id":1091477603,"team":"ATL","name":"Henri Veesaar","status":"season","back":"","game":"","part":"nose"},
 {"id":56677806,"team":"ATL","name":"Mouhamed Gueye","status":"out","back":"2027-01-12","game":"","part":"eye"},
 {"id":1057263194,"team":"CHA","name":"Kon Knueppel","status":"out","back":"2027-01-08","game":"","part":"hamstring"},
@@ -114,7 +114,7 @@
 {"id":1057261935,"team":"PHI","name":"VJ Edgecombe","status":"gtd","back":"2027-01-02","game":"","part":""},
 {"id":117,"team":"GSW","name":"Anthony Davis","status":"gtd","back":"2027-01-03","game":"","part":"shin"},
 {"id":56677858,"team":"GSW","name":"Brandin Podziemski","status":"out","back":"2027-01-16","game":"","part":"nose"},
-{"id":666965,"team":"CHA","name":"Grant Williams","status":"out","back":"2027-01-03","game":"","part":"personal"},
+{"id":666965,"team":"CHA","name":"Grant Williams","status":"gtd","back":"2027-01-03","game":"","part":"personal"},
 {"id":1091903404,"team":"CHI","name":"Tobe Awaka","status":"gtd","back":"2027-01-02","game":"","part":""},
 {"id":1028046464,"team":"UTA","name":"Harrison Ingram","status":"gtd","back":"2027-01-03","game":"","part":""},
 {"id":1057846535,"team":"UTA","name":"Chucky Hepburn","status":"gtd","back":"2027-01-03","game":"","part":"hamstring"},
