@@ -36,3 +36,22 @@ test('multi-season backtest trains only on prior seasons and tests the next seas
   assert.equal(result.folds[0].testSeason, 2024);
   assert.equal(result.testCount, 2);
 });
+
+test('single-season fallback awaits the existing 70/30 backtest', async () => {
+  const games = Array.from({ length: 80 }, (_, i) => ({
+    id: 1000 + i,
+    season: 2025,
+    time: new Date(Date.UTC(2026, 0, i + 1)).toISOString(),
+    away: 'BOS',
+    home: 'NYK',
+    final: true,
+    postponed: false,
+    as: i % 2 ? 90 : 100,
+    hs: i % 2 ? 100 : 90,
+  }));
+  const result = await runMultiSeasonBacktest(games);
+  assert.equal(result.singleSeason, true);
+  assert.equal(result.legacy.rows.length, 70);
+  assert.equal(result.legacy.train.length, 49);
+  assert.equal(result.legacy.test.length, 21);
+});
