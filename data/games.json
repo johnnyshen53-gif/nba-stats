@@ -1,4 +1,4 @@
-{"updated":"2026-12-31T22:40:33.189Z","season":2026,"injuries":{"updated":"2026-12-31T22:40:33.189Z","list":[
+{"updated":"2026-12-31T22:45:32.507Z","season":2026,"injuries":{"updated":"2026-12-31T22:45:32.507Z","list":[
 {"id":1091477603,"team":"ATL","name":"Henri Veesaar","status":"season","back":"","game":"","part":"nose"},
 {"id":56677806,"team":"ATL","name":"Mouhamed Gueye","status":"out","back":"2027-01-12","game":"","part":"eye"},
 {"id":1057263194,"team":"CHA","name":"Kon Knueppel","status":"out","back":"2027-01-08","game":"","part":"hamstring"},
@@ -82,7 +82,7 @@
 {"id":56677791,"team":"MEM","name":"Kris Murray","status":"gtd","back":"2027-01-04","game":"","part":"back"},
 {"id":115,"team":"GSW","name":"Stephen Curry","status":"gtd","back":"2027-01-03","game":"","part":"knee"},
 {"id":247,"team":"DEN","name":"Derrick Jones Jr.","status":"out","back":"2027-01-03","game":"2027-01-01","part":"adductor"},
-{"id":38017712,"team":"MIL","name":"Ryan Rollins","status":"out","back":"2027-01-02","game":"","part":"back"},
+{"id":38017712,"team":"MIL","name":"Ryan Rollins","status":"gtd","back":"2027-01-02","game":"","part":"back"},
 {"id":38017695,"team":"HOU","name":"Tari Eason","status":"gtd","back":"2027-01-02","game":"","part":"thigh"},
 {"id":1091476372,"team":"DET","name":"Ugonna Onyenso","status":"out","back":"2027-01-01","game":"2027-01-02","part":"face"},
 {"id":3547256,"team":"NOP","name":"Saddiq Bey","status":"gtd","back":"2027-01-01","game":"2027-01-01","part":"illness"},
