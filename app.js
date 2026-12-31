@@ -1,5 +1,5 @@
 // 畫面：讀 data/games.json，依照「目前選了什麼」（state）重畫頁面
-import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, powerTable, withWithout, FEW, watchScore, starList, STARS, projectSeason, restSchedule, SEASON, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, reflected, settle, legsOf, slipNeed, sameName, feedKey, findFeed, syncHurt, TRADED, fillHurt, playerFinder, estimateDpm, readDpms, addDpms, dpmFinder } from './stats.js?v=50';
+import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, powerTable, withWithout, FEW, watchScore, starList, STARS, projectSeason, firstRound, restSchedule, SEASON, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, reflected, settle, legsOf, slipNeed, sameName, feedKey, findFeed, syncHurt, TRADED, fillHurt, playerFinder, estimateDpm, readDpms, addDpms, dpmFinder } from './stats.js?v=51';
 
 const FAV = 'nba-favs';
 const app = document.getElementById('app');
@@ -862,6 +862,32 @@ function endTable(conf) {
     <p class="foot">${END_NOTE}「附加賽」是排在第 7 到 10 名的機率，「進季後賽」已經包含打贏附加賽的情況。從本季較早的日期試算，之後約 12 到 23 場的勝場，平均每隊差約 2 場；離球季結束越久，誤差會越大。</p>`;
 }
 
+// 季後賽預測：上面是「照目前排名」的第一輪對戰，下面是把剩下的例行賽和季後賽一起模擬的晉級機率
+function playoffPage() {
+  if (!whole) return noPower();
+  if (IDS.some((id) => !stats[id].n)) return '<p class="note">每一隊都打過比賽後，這裡才會出現對戰預測。</p>';
+  const two = (p) => { const n = Math.max(1, Math.min(99, Math.round(p * 100))); return [n, 100 - n]; };
+  const seed = (n, id) => `<span class="rank">${n}</span>${teamLink(id)} <small>${stats[id].w} 勝 ${stats[id].l} 敗</small>`;
+  const match = (hi, lo, s) => {
+    const [a, b] = two(s.win), sure = s.foes.length === 1, foe = s.foes[0].id;
+    return `<div class="match"><div class="mrow"><span>${seed(hi, s.high)}</span><b class="num">${a}%</b></div>
+      <div class="mrow"><span>${sure ? seed(lo, foe) : `<span class="rank">${lo}</span>還沒確定`}</span><b class="num">${b}%</b></div>
+      <div class="oddsbar" aria-hidden="true"><i style="width:${a}%;background:var(--blue)"></i><i style="width:${b}%;background:#A9BCE0"></i></div>
+      ${sure ? '' : `<p class="hint">附加賽打完才知道。可能是${s.foes.map((x) => `${nameOf(x.id)} ${odd(x.p)}`).join('、')}</p>`}</div>`;
+  };
+  const side = (conf) => {
+    const f = firstRound(standings(stats, conf).map((t) => t.id), pred.rating), half = (a, b) => `<div class="half">${a}${b}<p class="hint">這兩組的贏家在第二輪碰頭</p></div>`;
+    return `<section><h2>${conf}第一輪</h2><div class="card bracket">${half(match(1, 8, f.one), match(4, 5, f.four))}${half(match(2, 7, f.two), match(3, 6, f.three))}</div></section>`;
+  };
+  const rows = Object.values(ending()).sort((a, b) => b.champ - a.champ || b.finals - a.finals || b.semis - a.semis || b.second - a.second || b.playoffs - a.playoffs || b.avg - a.avg), over = rows.every((t) => !t.left);
+  return `${over ? '<p class="note">例行賽已經打完。這一頁是季後賽開打前的預估，不會跟著季後賽的結果更新。</p>' : ''}
+    <div class="two">${side('東區')}${side('西區')}</div>
+    <p class="foot">百分比是贏下整個系列賽（七戰四勝，先贏 4 場）的機率。排名較高的隊在第 1、2、5、7 場主場。這是「如果今天就打季後賽」，排名每天會變。</p>
+    <section><h2>各隊晉級機率</h2><div class="card scroll"><table class="wide fix"><thead><tr>${['球隊', '奪冠', '進總冠軍賽', '進分區冠軍賽', '進第二輪', '進季後賽', '分區', '目前'].map((x) => `<th scope="col">${x}</th>`).join('')}</tr></thead><tbody>
+    ${rows.map((t, i) => `<tr class="${isFav(t.id) ? 'hl' : ''}"><th scope="row"><span class="rank">${i + 1}</span>${teamLink(t.id)}</th><td><b>${odd(t.champ)}</b></td><td>${odd(t.finals)}</td><td>${odd(t.semis)}</td><td>${odd(t.second)}</td><td>${odd(t.playoffs)}</td><td>${TEAMS[t.id][1]}</td><td>${stats[t.id].w} 勝 ${stats[t.id].l} 敗</td></tr>`).join('')}</tbody></table></div></section>
+    <p class="foot">這張表和上面不同：先把剩下的例行賽打完、排出最後名次，再打附加賽和季後賽，整個過程模擬 3000 次，數每一隊走到哪一步。「進季後賽」和「賽季末預估」是同一個數字。只看比分和主客場推算的實力，不知道之後的傷兵、交易，也沒有用過去的季後賽檢驗過準度，只供看球參考。</p>`;
+}
+
 // 剩餘賽程強度：30 隊放在一起比，由難到輕鬆
 const HARD = 0.01; // 對手平均勝率和五成差不到 1 個百分點，當作中等
 const levelOf = (sos) => sos >= 0.5 + HARD ? '偏難' : sos <= 0.5 - HARD ? '偏輕鬆' : '中等';
@@ -917,10 +943,13 @@ function teamsPage() {
   const tab = (c) => { const n = state.favs.filter((id) => TEAMS[id][1] === c).length; return `<button id="c-${c}" class="${c === conf ? 'on' : ''}" aria-pressed="${c === conf}" data-conf="${c}">${c}${n ? `（我的 ${n} 隊）` : ''}</button>`; };
   const part = (name, list) => `<section><h2>${name}</h2><div class="card scroll"><table class="wide fix"><thead><tr>${['球隊', '勝', '敗', '勝率', '勝差', '場均得分', '場均失分', '淨勝分', '近十場'].map((x) => `<th scope="col">${x}</th>`).join('')}</tr></thead><tbody>
     ${list.map((t) => `<tr class="${isFav(t.id) ? 'hl' : ''}"><th scope="row"><span class="rank">${t.rank}</span>${teamLink(t.id)}</th><td>${t.w}</td><td>${t.l}</td><td><b>${pct(t.pct)}</b></td><td>${t.gb ? t.gb.toFixed(1) : '—'}</td><td>${t.ppg.toFixed(1)}</td><td>${t.opp.toFixed(1)}</td><td class="${t.net < 0 ? 'neg' : 'pos'}">${t.net < 0 ? '−' : '+'}${Math.abs(t.net).toFixed(1)}</td><td>${t.w10} 勝 ${t.l10} 敗</td></tr>`).join('')}</tbody></table></div></section>`;
-  const views = `<div class="days view">${[['now', '目前排名'], ['end', '賽季末預估'], ['sos', '剩餘賽程'], ['power', '實力走勢']].map(([v, t]) => `<button id="end-${v}" class="${state.view === v ? 'on' : ''}" aria-pressed="${state.view === v}" data-view="${v}">${t}</button>`).join('')}</div>`;
+  const views = `<div class="days view">${[['now', '目前排名'], ['end', '賽季末預估'], ['po', '季後賽預測'], ['sos', '剩餘賽程'], ['power', '實力走勢']].map(([v, t]) => `<button id="end-${v}" class="${state.view === v ? 'on' : ''}" aria-pressed="${state.view === v}" data-view="${v}">${t}</button>`).join('')}</div>`;
   if (state.view === 'sos') return `<div class="head"><div><h1>剩餘賽程強度</h1><p>看每一隊接下來到例行賽結束，要打的對手有多強。點球隊名稱看詳細數據</p></div></div>
     ${views}
     ${sosTable()}`;
+  if (state.view === 'po') return `<div class="head"><div><h1>季後賽預測</h1><p>照目前排名看第一輪誰打誰，再估每一隊能走多遠。點球隊名稱看詳細數據</p></div></div>
+    ${views}
+    ${playoffPage()}`;
   if (state.view === 'power') return `<div class="head"><div><h1>球隊實力走勢</h1><p>看哪一隊最近變強、哪一隊變弱。點球隊名稱看完整的走勢圖</p></div></div>
     ${views}
     ${powerPage()}`;
@@ -1268,7 +1297,7 @@ function press(b) {
     return;
   }
   if (d.plsort) { Object.assign(state.pl, { sort: d.plsort, more: 50 }); render(); return; }
-  if (d.view) { state.view = d.view; if ((d.view === 'sos' || d.view === 'power') && historyFailed) { historyFailed = false; loadHistory(); } render(); return; }
+  if (d.view) { state.view = d.view; if ((['sos', 'power', 'po'].includes(d.view)) && historyFailed) { historyFailed = false; loadHistory(); } render(); return; }
   if (d.plmore) { state.pl.more += 50; render(); return; }
   if (d.leg) { addLeg(gameOf(+b.closest('.bet').dataset.gameId), d.leg); return; }
   if (d.unleg) { slip = slip.filter((x) => x.game !== +d.unleg); saveSlip(); render(); return; }

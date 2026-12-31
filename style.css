@@ -360,3 +360,10 @@ tbody .team { display: inline-flex; align-items: center; min-height: 43px; }
 
 /* 缺陣影響 */
 .pad.say { color: var(--ink); padding-bottom: 12px; }
+
+/* 季後賽預測 */
+.two:has(.bracket) { align-items: start; }
+.half { padding: 16px 20px; display: flex; flex-direction: column; gap: 16px; }
+.half + .half { border-top: 1px solid var(--line); }
+.mrow { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 44px; }
+.mrow small { color: var(--mute); }

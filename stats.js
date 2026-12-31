@@ -162,17 +162,49 @@ export const starList = (players) => players.filter((p) => p.gp >= 5).map((p) =>
 // 賽季末預估：把剩下的例行賽照賽前勝率模擬很多次，統計每隊最後的勝場和名次
 // DRIFT：每次模擬時讓各隊實力隨機高低一點，代表之後的傷兵、交易和狀態變化（本季回測，80% 範圍約有 82% 命中）
 const DRIFT = 60;
+const chanceOf = (d) => 1 / (1 + 10 ** (-d / 400)); // 實力分差 d 的單場勝率
+// 七戰四勝：排名高的隊在第 1、2、5、7 場主場。d 是排名高的隊減排名低的隊的實力分，回傳排名高的隊晉級機率
+const HOSTS = [1, 1, 0, 0, 1, 0, 1];
+export function seriesWin(d) {
+  const home = chanceOf(d + ELO.home), away = chanceOf(d - ELO.home);
+  let at = [1, 0, 0, 0], win = 0; // at[w]：排名高的隊目前贏 w 場、而且系列賽還沒結束的機率
+  HOSTS.forEach((host, i) => {
+    const p = host ? home : away, next = [0, 0, 0, 0];
+    at.forEach((v, w) => { // 打第 i + 1 場之前，輸了 i − w 場
+      if (!v) return;
+      if (w === 3) win += v * p; else next[w + 1] += v * p;
+      if (i - w < 3) next[w] += v * (1 - p);
+    });
+    at = next;
+  });
+  return win;
+}
+// 照目前排名，季後賽第一輪誰打誰。order：某一區 15 隊的名次順序；rating：各隊實力分
+// 第 7、8 種子要打附加賽才知道，所以列出每一隊拿到的機率，再依機率加權算系列賽
+export function firstRound(order, rating) {
+  const r = (id) => rating[id] ?? 1500, duel = (h, a) => chanceOf(r(h) - r(a) + ELO.home), [a, b, c, d] = order.slice(6, 10);
+  const ab = duel(a, b), cd = duel(c, d), eight = { [a]: 0, [b]: 0, [c]: 0, [d]: 0 };
+  for (const [lost, p] of [[a, 1 - ab], [b, ab]]) for (const [alive, q] of [[c, cd], [d, 1 - cd]]) { // 7 對 8 的輸家在主場打 9 對 10 的贏家
+    const w = duel(lost, alive);
+    eight[lost] += p * q * w; eight[alive] += p * q * (1 - w);
+  }
+  const series = (high, foes) => ({ high, foes: Object.entries(foes).map(([id, p]) => ({ id, p })).sort((x, y) => y.p - x.p), win: sum(Object.entries(foes).map(([id, p]) => p * seriesWin(r(high) - r(id)))) });
+  return { one: series(order[0], eight), four: series(order[3], { [order[4]]: 1 }), two: series(order[1], { [a]: ab, [b]: 1 - ab }), three: series(order[2], { [order[5]]: 1 }) };
+}
 export function projectSeason(games, stats, pred, times = 3000) {
   let seed = 20261230; // 固定亂數，同一份資料每次打開結果都一樣
   const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647, bell = () => Math.sqrt(-2 * Math.log(rnd())) * Math.cos(2 * Math.PI * rnd());
-  const beat = (d) => 1 / (1 + 10 ** (-d / 400)), at = new Map(IDS.map((id, i) => [id, i])), base = IDS.map((id) => pred.rating[id] ?? 1500);
+  let seed2 = 20270418; // 季後賽另外用一組亂數，例行賽預估的數字才不會跟著變
+  const luck2 = () => (seed2 = seed2 * 16807 % 2147483647) / 2147483647;
+  const beat = chanceOf, at = new Map(IDS.map((id, i) => [id, i])), base = IDS.map((id) => pred.rating[id] ?? 1500);
   const left = games.filter((g) => !g.final && !g.postponed && g.counts && TEAMS[g.home] && TEAMS[g.away]).map((g) => { const p = pred.home.get(g.id); return [at.get(g.home), at.get(g.away), 400 * Math.log10(p / (1 - p))]; });
-  const out = IDS.map((id) => ({ id, left: 0, wins: [], ranks: 0, top6: 0, playin: 0, playoffs: 0 }));
+  const out = IDS.map((id) => ({ id, left: 0, wins: [], ranks: 0, top6: 0, playin: 0, playoffs: 0, second: 0, semis: 0, finals: 0, champ: 0 }));
   for (const [h, a] of left) { out[h].left++; out[a].left++; }
   const confs = ['東區', '西區'].map((c) => IDS.map((id, i) => i).filter((i) => TEAMS[IDS[i]][1] === c));
   for (let k = 0; k < times; k++) {
     const shift = IDS.map(() => DRIFT * bell()), won = IDS.map((id) => stats[id].w);
     for (const [h, a, d] of left) won[rnd() < beat(d + shift[h] - shift[a]) ? h : a]++;
+    const series = (h, a) => luck2() < seriesWin(base[h] + shift[h] - base[a] - shift[a]) ? h : a, kings = [];
     for (const list of confs) {
       const luck = new Map(list.map((i) => [i, rnd()])), order = [...list].sort((x, y) => won[y] - won[x] || luck.get(x) - luck.get(y)); // 同勝場用抽籤決定先後
       order.forEach((i, r) => { out[i].wins.push(won[i]); out[i].ranks += r + 1; if (r < 6) { out[i].top6++; out[i].playoffs++; } else if (r < 10) out[i].playin++; });
@@ -180,12 +212,20 @@ export function projectSeason(games, stats, pred, times = 3000) {
       const duel = (h, a) => rnd() < beat(base[h] + shift[h] - base[a] - shift[a] + ELO.home) ? [h, a] : [a, h];
       const [in7, lost] = duel(order[6], order[7]), [alive] = duel(order[8], order[9]), [in8] = duel(lost, alive);
       out[in7].playoffs++; out[in8].playoffs++;
+      // 季後賽：1 對 8 的贏家打 4 對 5 的贏家，2 對 7 的贏家打 3 對 6 的贏家；種子高的有主場優勢
+      const seeds = [...order.slice(0, 6), in7, in8], meet = (x, y) => seeds.indexOf(x) < seeds.indexOf(y) ? series(x, y) : series(y, x);
+      const next = [[0, 7], [3, 4], [1, 6], [2, 5]].map(([x, y]) => meet(seeds[x], seeds[y])), last = [meet(next[0], next[1]), meet(next[2], next[3])], king = meet(...last);
+      for (const i of next) out[i].second++;
+      for (const i of last) out[i].semis++;
+      out[king].finals++; kings.push(king);
     }
+    const [e, w] = kings; // 總冠軍賽：勝場多的有主場優勢，一樣多就抽籤
+    out[won[e] > won[w] || (won[e] === won[w] && luck2() < 0.5) ? series(e, w) : series(w, e)].champ++;
   }
   const pick = (a, p) => a[Math.round(p * (a.length - 1))];
   return Object.fromEntries(out.map((t) => {
     const w = t.wins.sort((a, b) => a - b), n = stats[t.id].n + t.left, avg = sum(w) / times;
-    return [t.id, { id: t.id, left: t.left, games: n, avg, w: Math.round(avg), l: n - Math.round(avg), low: pick(w, 0.1), high: pick(w, 0.9), rank: t.ranks / times, top6: t.top6 / times, playin: t.playin / times, playoffs: t.playoffs / times }];
+    return [t.id, { id: t.id, left: t.left, games: n, avg, w: Math.round(avg), l: n - Math.round(avg), low: pick(w, 0.1), high: pick(w, 0.9), rank: t.ranks / times, top6: t.top6 / times, playin: t.playin / times, playoffs: t.playoffs / times, ...Object.fromEntries(['second', 'semis', 'finals', 'champ'].map((k) => [k, t[k] / times])) }];
   }));
 }
 
