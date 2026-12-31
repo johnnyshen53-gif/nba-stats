@@ -2,7 +2,7 @@ import { readFile, mkdir, writeFile, readdir } from 'node:fs/promises';
 import { resolve, dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { ELO } from '../stats.js';
-import { calculateMetrics, collectPredictions, fitPlatt, applyPlatt, runBacktest, renderReport } from './backtest-elo.mjs';
+import { calculateMetrics, collectPredictions, fitPlatt, applyPlatt, runBacktest } from './backtest-elo.mjs';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const fmt = (v, digits = 3) => v == null ? '—' : v.toFixed(digits);
@@ -126,7 +126,7 @@ export function renderMultiSeasonReport(result) {
       '',
       '歷史回補完成後，本工具會自動切換成逐賽季 walk-forward 評估。',
     ];
-    return lines.join('\\n') + '\\n';
+    return lines.join('\n') + '\n';
   }
   const lines = [
     '# NBA Elo Multi-season Walk-forward Backtest',
