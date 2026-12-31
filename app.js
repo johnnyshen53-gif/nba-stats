@@ -1,5 +1,5 @@
 // 畫面：讀 data/games.json，依照「目前選了什麼」（state）重畫頁面
-import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, projectSeason, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, reflected, settle, legsOf, slipNeed, sameName, feedKey, findFeed, syncHurt, TRADED, fillHurt, playerFinder, estimateDpm, readDpms, addDpms, dpmFinder } from './stats.js?v=36';
+import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, projectSeason, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, reflected, settle, legsOf, slipNeed, sameName, feedKey, findFeed, syncHurt, TRADED, fillHurt, playerFinder, estimateDpm, readDpms, addDpms, dpmFinder } from './stats.js?v=37';
 
 const FAV = 'nba-favs';
 const app = document.getElementById('app');
@@ -1095,7 +1095,9 @@ document.addEventListener('visibilitychange', () => {
 addEventListener('hashchange', () => { state.open = false; render(); scrollTo(0, 0); });
 
 try {
-  const res = await fetch('data/games.json', { cache: 'no-cache' });
+  // 優先讀含即時比分的網站版（部署時產生、不進 repo），沒有就退回 repo 版
+  let res = await fetch('data/games-live.json', { cache: 'no-cache' }).catch(() => null);
+  if (!res?.ok) res = await fetch('data/games.json', { cache: 'no-cache' });
   if (!res.ok) throw new Error(res.status);
   info = await res.json();
   games = info.games;

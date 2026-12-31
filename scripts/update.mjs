@@ -275,8 +275,23 @@ if (!rawInjuries && old?.season === season) for (const o of old.games) { const g
 
 const odds = await updateOdds(old?.odds, list, { key: process.env.ODDS_API_KEY, base: process.env.ODDS_API_BASE });
 
+// 即時比分只進部署網站、不進 repo：每 5 分鐘更新時 live 一直變，寫進 data 會讓 git history 膨脹。
+// repo 版 data/games.json 不含 live，且內容（不含 updated 時間）沒變時完全不重寫，commit 回到一天幾次；
+// 網站版寫 _site/data/games-live.json（workflow 的 cp -R data/. _site/data/ 不會刪它，前端優先讀它）。
+const repoGames = list.map(({ live, ...g }) => g);
+// 傷兵名單沒變就沿用舊的（含舊 updated），避免時間戳造成無意義的 diff
+const sameInjuries = injuries && old?.injuries && JSON.stringify(injuries.list) === JSON.stringify(old.injuries.list);
+const repoInjuries = sameInjuries ? old.injuries : injuries;
+const payload = { season, injuries: repoInjuries, odds, players, games: repoGames };
+const unchanged = old && JSON.stringify(payload) === JSON.stringify({ season: old.season, injuries: old.injuries, odds: old.odds, players: old.players, games: old.games });
 await mkdir(new URL('../data/', import.meta.url), { recursive: true });
-const tmp = new URL('../data/games.tmp', import.meta.url);
-await writeFile(tmp, JSON.stringify({ updated: now.toISOString(), season, injuries, odds, players, games: list }).replaceAll('{"id"', '\n{"id"') + '\n');
-await rename(tmp, OUT);
-console.log(`完成：${season} 球季共 ${list.length} 場，已打完 ${list.filter((g) => g.final).length} 場`);
+if (unchanged) console.log('repo 資料沒變，不重寫 data/games.json');
+else {
+  const tmp = new URL('../data/games.tmp', import.meta.url);
+  await writeFile(tmp, JSON.stringify({ updated: now.toISOString(), ...payload }).replaceAll('{"id"', '\n{"id"') + '\n');
+  await rename(tmp, OUT);
+}
+await mkdir(new URL('../_site/data/', import.meta.url), { recursive: true });
+await writeFile(new URL('../_site/data/games-live.json', import.meta.url),
+  JSON.stringify({ updated: now.toISOString(), season, injuries, odds, players, games: list }).replaceAll('{"id"', '\n{"id"') + '\n');
+console.log(`完成：${season} 球季共 ${list.length} 場，已打完 ${list.filter((g) => g.final).length} 場，進行中 ${list.filter((g) => g.live).length} 場`);
