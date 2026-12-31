@@ -14,7 +14,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const readJson = async (name, fallback) => { try { return JSON.parse(await readFile(new URL(name, DIR), 'utf8')); } catch { return fallback; } };
 
 // ---- 1. 算出每場比賽的賽前預測 ----
-const { games } = JSON.parse(await readFile(new URL('../data/games.json', import.meta.url), 'utf8'));
+const main = JSON.parse(await readFile(new URL('../data/games.json', import.meta.url), 'utf8'));
+// 主檔只放近 14 天已結束的比賽，14 天前以前的在 data/archive/，合併回完整賽程再算預測
+const games = [...(await Promise.all((main.archive || []).map(async (m) => JSON.parse(await readFile(new URL(`../data/archive/games-${m}.json`, import.meta.url), 'utf8'))))).flat(), ...main.games]
+  .sort((a, b) => a.time.localeCompare(b.time) || a.id - b.id);
 const pred = buildPredictions(games);
 const { picks } = sheetRecord(games, pred.rest);
 const today = dayOf(Date.now()), oldest = dayOf(Date.now() - 29 * 864e5);

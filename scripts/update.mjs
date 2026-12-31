@@ -1,6 +1,6 @@
 // 向 BALLDONTLIE 拿本季所有比賽，整理後存成 data/games.json
 // 執行方式：BALLDONTLIE_API_KEY=你的金鑰 node scripts/update.mjs
-import { readFile, writeFile, mkdir, rename, readdir } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, rename, readdir, rm } from 'node:fs/promises';
 import { updateOdds } from './odds.mjs';
 
 const KEY = process.env.BALLDONTLIE_API_KEY;
@@ -121,9 +121,29 @@ for (const type of ['regular', 'ist', 'playin', 'playoffs']) {
 const list = [...games.values()].sort((a, b) => a.time.localeCompare(b.time) || a.id - b.id);
 if (stages.size) console.log('季中錦標賽階段名稱：', [...stages].join('、'));
 
+// 首頁瘦身：主檔 data/games.json 只放近 14 天已結束的比賽、未打的比賽和球員本季總計；
+// 更舊的已結束比賽按月拆到 data/archive/games-YYYY-MM.json，球員近 10 場明細拆到
+// data/players-recent.json，前端首頁先畫主檔、再背景載入拆出去的部分合併。
+// 這裡先把舊的主檔＋封存＋近況合併回完整資料，後面的累計、重驗邏輯才不用改。
+const ARCHIVE = new URL('../data/archive/', import.meta.url);
+const RECENT = new URL('../data/players-recent.json', import.meta.url);
+let old = null, oldMain = null;
+try { oldMain = JSON.parse(await readFile(OUT, 'utf8')); old = structuredClone(oldMain); } catch {}
+if (old) {
+  for (const month of old.archive || []) {
+    try { old.games.push(...JSON.parse(await readFile(new URL(`games-${month}.json`, ARCHIVE), 'utf8'))); }
+    catch { console.log(`封存檔 games-${month}.json 讀不出來，舊比賽的累計標記可能遺失`); }
+  }
+  old.games.sort((a, b) => a.time.localeCompare(b.time) || a.id - b.id);
+  if (old.recent && old.players?.list) {
+    try {
+      const r = new Map(JSON.parse(await readFile(RECENT, 'utf8')).list);
+      for (const p of old.players.list) if (r.has(p.id)) p.r = r.get(p.id);
+    } catch { console.log('球員近況檔讀不出來，近況會從這次之後重新累積'); }
+  }
+}
+
 // 保護：拿到的比賽明顯變少時不覆蓋舊檔，網站會維持上一次的正確資料
-let old = null;
-try { old = JSON.parse(await readFile(OUT, 'utf8')); } catch {}
 if (!list.length) throw new Error('沒有拿到任何比賽，保留舊資料');
 if (old?.season === season && list.length < old.games.length * 0.9) throw new Error(`比賽從 ${old.games.length} 場變成 ${list.length} 場，不正常，保留舊資料`);
 
@@ -277,13 +297,21 @@ const odds = await updateOdds(old?.odds, list, { key: process.env.ODDS_API_KEY, 
 
 // 即時比分只進部署網站、不進 repo：每 5 分鐘更新時 live 一直變，寫進 data 會讓 git history 膨脹。
 // repo 版 data/games.json 不含 live，且內容（不含 updated 時間）沒變時完全不重寫，commit 回到一天幾次；
-// 網站版寫 _site/data/games-live.json（workflow 的 cp -R data/. _site/data/ 不會刪它，前端優先讀它）。
-const repoGames = list.map(({ live, ...g }) => g);
+// 網站版寫 _site/data/games-live.json（workflow 的 cp -R data/. _site/data/ 不會刪它，前端優先讀它，
+// 封存與近況檔在 data/ 下，也會被 cp 一起部署）。
+// 主檔瘦身：14 天前以前已結束的比賽進封存檔（按台灣月份），球員近 10 場明細進近況檔；
+// 主檔只留 archive 月份清單與 recent 標記，前端背景載入後合併，排名與預測照樣用完整資料算。
+const cutoff = now.getTime() - 14 * 864e5;
+const isArchived = (g) => g.final && Date.parse(g.time) < cutoff;
+const archived = list.filter(isArchived).map(({ live, ...g }) => g);
+const months = [...new Set(archived.map((g) => dayTW(g.time).slice(0, 7)))];
+const slimPlayers = players ? { v: players.v, list: players.list.map(({ r, ...p }) => p) } : players;
+const recentList = players ? players.list.filter((p) => p.r?.length).map((p) => [p.id, p.r]) : [];
 // 傷兵名單沒變就沿用舊的（含舊 updated），避免時間戳造成無意義的 diff
 const sameInjuries = injuries && old?.injuries && JSON.stringify(injuries.list) === JSON.stringify(old.injuries.list);
 const repoInjuries = sameInjuries ? old.injuries : injuries;
-const payload = { season, injuries: repoInjuries, odds, players, games: repoGames };
-const unchanged = old && JSON.stringify(payload) === JSON.stringify({ season: old.season, injuries: old.injuries, odds: old.odds, players: old.players, games: old.games });
+const payload = { season, injuries: repoInjuries, odds, players: slimPlayers, archive: months, recent: recentList.length > 0, games: list.filter((g) => !isArchived(g)).map(({ live, ...g }) => g) };
+const unchanged = oldMain && JSON.stringify(payload) === JSON.stringify({ season: oldMain.season, injuries: oldMain.injuries, odds: oldMain.odds, players: oldMain.players, archive: oldMain.archive, recent: oldMain.recent, games: oldMain.games });
 await mkdir(new URL('../data/', import.meta.url), { recursive: true });
 if (unchanged) console.log('repo 資料沒變，不重寫 data/games.json');
 else {
@@ -291,7 +319,26 @@ else {
   await writeFile(tmp, JSON.stringify({ updated: now.toISOString(), ...payload }).replaceAll('{"id"', '\n{"id"') + '\n');
   await rename(tmp, OUT);
 }
+// 封存與近況檔內容沒變就不重寫（沒有時間戳，字串相同就是沒變），避免無意義的 commit
+const writeIfChanged = async (url, text) => {
+  try { if (await readFile(url, 'utf8') === text) return false; } catch {}
+  const tmp = new URL(url.pathname.split('/').pop() + '.tmp', url);
+  await writeFile(tmp, text);
+  await rename(tmp, url);
+  return true;
+};
+await mkdir(ARCHIVE, { recursive: true });
+for (const month of months) {
+  const text = JSON.stringify(archived.filter((g) => dayTW(g.time).startsWith(month))).replaceAll('{"id"', '\n{"id"') + '\n';
+  if (await writeIfChanged(new URL(`games-${month}.json`, ARCHIVE), text)) console.log(`封存檔 games-${month}.json 已更新`);
+}
+for (const f of await readdir(ARCHIVE).catch(() => [])) { // 換季或月份消失時清掉舊封存，免得部署到過期資料
+  const m = f.match(/^games-(\d{4}-\d\d)\.json$/);
+  if (m && !months.includes(m[1])) await rm(new URL(f, ARCHIVE));
+}
+if (recentList.length) await writeIfChanged(RECENT, JSON.stringify({ v: players.v, list: recentList }).replaceAll('],[', '],\n[') + '\n');
+else await rm(RECENT, { force: true });
 await mkdir(new URL('../_site/data/', import.meta.url), { recursive: true });
 await writeFile(new URL('../_site/data/games-live.json', import.meta.url),
-  JSON.stringify({ updated: now.toISOString(), season, injuries, odds, players, games: list }).replaceAll('{"id"', '\n{"id"') + '\n');
+  JSON.stringify({ updated: now.toISOString(), season, injuries, odds, players: slimPlayers, archive: months, recent: recentList.length > 0, games: list.filter((g) => !isArchived(g)) }).replaceAll('{"id"', '\n{"id"') + '\n');
 console.log(`完成：${season} 球季共 ${list.length} 場，已打完 ${list.filter((g) => g.final).length} 場，進行中 ${list.filter((g) => g.live).length} 場`);
