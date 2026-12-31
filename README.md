@@ -1,6 +1,6 @@
 # NBA 數據站
 
-自己和朋友看的 NBA 數據網站。每天台灣時間 06:47 到 15:47，GitHub 約每半小時拿一次最新比賽並更新網站（GitHub 忙碌時可能延後或跳過）。
+自己和朋友看的 NBA 數據網站。由 cron-job.org 準時觸發 GitHub 拿最新比賽並更新網站，時間是每天台灣時間 06:17 到 15:47 每半小時一次，加上 18:17、18:47、21:17、21:47、00:17、00:47。
 
 | 檔案 | 用途 |
 |---|---|
@@ -9,7 +9,7 @@
 | `stats.js` | 球隊名稱、代表色、排名、進階戰績與勝率預測（Elo）、賽前評分表計算 |
 | `scripts/update.mjs` | 向 BALLDONTLIE 拿比賽、球員每場數據和傷兵名單（球員和傷兵需要付費方案，停訂時網站仍會更新比分），存成 `data/games.json`；每場的球員數據依台灣日期存成 `data/box/日期.json` |
 | `scripts/odds.mjs` | 向 The Odds API 拿國際賠率，約一小時一次，只存平均賠率和換算勝率；沒有金鑰就略過 |
-| `.github/workflows/update.yml` | 每天自動執行的排程 |
+| `.github/workflows/update.yml` | 拿資料並上線的流程，由 cron-job.org 定時呼叫，也可以手動執行 |
 
 金鑰只放在 GitHub 的 Secrets（名稱 `BALLDONTLIE_API_KEY`，國際賠率是 `ODDS_API_KEY`），不要寫進任何檔案。
 
