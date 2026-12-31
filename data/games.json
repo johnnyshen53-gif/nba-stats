@@ -1,4 +1,4 @@
-{"updated":"2026-12-31T05:56:28.204Z","season":2026,"injuries":{"updated":"2026-12-31T05:56:28.204Z","list":[
+{"updated":"2026-12-31T06:02:47.337Z","season":2026,"injuries":{"updated":"2026-12-31T06:02:47.337Z","list":[
 {"id":1091477603,"team":"ATL","name":"Henri Veesaar","status":"season","back":"","game":"2027-01-01","part":"nose"},
 {"id":56677806,"team":"ATL","name":"Mouhamed Gueye","status":"out","back":"2027-01-12","game":"2027-01-01","part":"foot"},
 {"id":1057263194,"team":"CHA","name":"Kon Knueppel","status":"out","back":"2027-01-08","game":"2027-01-01","part":"hamstring"},
@@ -84,7 +84,7 @@
 {"id":115,"team":"GSW","name":"Stephen Curry","status":"gtd","back":"2027-01-03","game":"","part":"knee"},
 {"id":247,"team":"DEN","name":"Derrick Jones Jr.","status":"out","back":"2027-01-03","game":"2027-01-01","part":"adductor"},
 {"id":38017712,"team":"MIL","name":"Ryan Rollins","status":"out","back":"2027-01-02","game":"2027-01-01","part":"back"},
-{"id":38017695,"team":"HOU","name":"Tari Eason","status":"out","back":"2027-01-02","game":"","part":"thigh"},
+{"id":38017695,"team":"HOU","name":"Tari Eason","status":"gtd","back":"2027-01-02","game":"","part":"thigh"},
 {"id":1091476372,"team":"DET","name":"Ugonna Onyenso","status":"gtd","back":"2027-01-01","game":"","part":"face"},
 {"id":3547256,"team":"NOP","name":"Saddiq Bey","status":"gtd","back":"2027-01-01","game":"","part":"illness"},
 {"id":3547269,"team":"TOR","name":"Immanuel Quickley","status":"gtd","back":"2027-01-02","game":"","part":"finger"},
@@ -99,8 +99,8 @@
 {"id":145,"team":"PHI","name":"Joel Embiid","status":"gtd","back":"2027-01-02","game":"","part":"ankle"},
 {"id":237,"team":"PHI","name":"LeBron James","status":"gtd","back":"2027-01-02","game":"","part":"back"},
 {"id":2189,"team":"GSW","name":"Gary Payton II","status":"gtd","back":"2027-01-03","game":"","part":"knee"},
-{"id":140,"team":"HOU","name":"Kevin Durant","status":"out","back":"2027-01-02","game":"","part":"rest"},
-{"id":458,"team":"HOU","name":"Fred VanVleet","status":"out","back":"2027-01-02","game":"","part":"knee"},
+{"id":140,"team":"HOU","name":"Kevin Durant","status":"gtd","back":"2027-01-02","game":"","part":"rest"},
+{"id":458,"team":"HOU","name":"Fred VanVleet","status":"gtd","back":"2027-01-02","game":"","part":"knee"},
 {"id":1057389374,"team":"MIL","name":"Kam Jones","status":"out","back":"","game":"2027-01-01","part":""},
 {"id":1092116264,"team":"CHA","name":"Michael Ajayi","status":"out","back":"","game":"2027-01-01","part":""},
 {"id":1028244692,"team":"CHA","name":"PJ Hall","status":"out","back":"","game":"2027-01-01","part":""},
