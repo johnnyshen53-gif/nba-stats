@@ -109,7 +109,24 @@ export function runMultiSeasonBacktest(games) {
 
 export function renderMultiSeasonReport(result) {
   if (result.singleSeason) {
-    return '# NBA Elo Backtest\n\n> 尚未完成多賽季歷史資料回補；目前先顯示單一賽季的 70/30 時間切分結果。\n\n' + renderReport(result.legacy);
+    const legacy = result.legacy || {};
+    const lines = [
+      '# NBA Elo Backtest',
+      '',
+      '> 尚未完成多賽季歷史資料回補；目前先顯示單一賽季的 70/30 時間切分結果。',
+      '',
+      '- 有效預測：' + (legacy.rows?.length ?? 0) + ' 場。',
+      '- 訓練集：' + (legacy.train?.length ?? 0) + ' 場。',
+      '- 測試集：' + (legacy.test?.length ?? 0) + ' 場。',
+      '',
+      '| 模型 | 場數 | Accuracy | Brier | Log Loss | 平均預測主勝率 | 實際主勝率 |',
+      '|---|---:|---:|---:|---:|---:|---:|',
+      metricRow('現行 Elo（全體）', legacy.currentAll || calculateMetrics([])),
+      metricRow('現行 Elo（測試集）', legacy.currentTestMetrics || calculateMetrics([])),
+      '',
+      '歷史回補完成後，本工具會自動切換成逐賽季 walk-forward 評估。',
+    ];
+    return lines.join('\\n') + '\\n';
   }
   const lines = [
     '# NBA Elo Multi-season Walk-forward Backtest',
