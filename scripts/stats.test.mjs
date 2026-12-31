@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { settle, buildPredictions, powerTable, withWithout, watchScore, starList, buildStats, projectSeason, IDS } from '../stats.js';
+import { settle, buildPredictions, powerTable, withWithout, watchScore, starList, buildStats, projectSeason, seriesWin, firstRound, IDS } from '../stats.js';
 
 const completed = { id: 101, home: 'BOS', away: 'NYK', hs: 112, as: 105, final: true };
 const pending = { id: 102, home: 'BOS', away: 'NYK', final: false };
@@ -83,4 +83,32 @@ test('球星名單只取場均最高的人，出賽不到 5 場不算', () => {
   assert.equal(list.length, 30);
   assert.equal(list[0].id, 41);
   assert.ok(!list.some((x) => x.id === 1));
+});
+
+test('七戰四勝：實力相同時主場多的稍微占優勢，實力差越多晉級機率越高，而且比單場更懸殊', () => {
+  const even = seriesWin(0), up = seriesWin(100);
+  assert.ok(even > 0.5 && even < 0.56);
+  assert.ok(up > 1 / (1 + 10 ** (-100 / 400)) && up < 1);
+  assert.ok(Math.abs(seriesWin(2000) - 1) < 1e-3 && seriesWin(-2000) < 1e-3);
+  // 用另一種算法核對：假設 7 場都打完，贏 4 場以上的機率
+  const p = (d) => 1 / (1 + 10 ** (-d / 400)), each = [1, 1, 0, 0, 1, 0, 1].map((h) => p(100 + (h ? 40 : -40)));
+  let all = 0;
+  for (let m = 0; m < 128; m++) { let q = 1, w = 0; each.forEach((x, i) => { const hit = m >> i & 1; w += hit; q *= hit ? x : 1 - x; }); if (w >= 4) all += q; }
+  assert.ok(Math.abs(all - up) < 1e-9);
+});
+
+test('第一輪對戰：1 對 8、2 對 7、3 對 6、4 對 5，第 7、8 種子的機率各加起來是 1', () => {
+  const order = IDS.slice(0, 15), f = firstRound(order, {});
+  assert.deepEqual([f.one.high, f.two.high, f.three.high, f.four.high], order.slice(0, 4));
+  assert.deepEqual([f.three.foes[0].id, f.four.foes[0].id], [order[5], order[4]]);
+  for (const s of [f.one, f.two]) assert.ok(Math.abs(s.foes.reduce((n, x) => n + x.p, 0) - 1) < 1e-9);
+  assert.deepEqual(f.two.foes.map((x) => x.id).sort(), order.slice(6, 8).sort());
+  assert.ok(!f.one.foes.some((x) => order.indexOf(x.id) < 6));
+});
+
+test('晉級機率：每次模擬剛好 8、4、2、1 隊往前走，而且越後面的機率不會越高', () => {
+  const games = IDS.map((home, i) => ({ id: i, time: `2027-01-${String(i % 28 + 1).padStart(2, '0')}T10:00:00Z`, home, away: IDS[(i + 7) % 30], final: false, counts: true }));
+  const out = Object.values(projectSeason(games, buildStats(games), buildPredictions(games), 50)), total = (k) => out.reduce((n, t) => n + t[k], 0);
+  for (const [k, n] of [['second', 8], ['semis', 4], ['finals', 2], ['champ', 1]]) assert.ok(Math.abs(total(k) - n) < 1e-9, k);
+  for (const t of out) assert.ok(t.playoffs >= t.second && t.second >= t.semis && t.semis >= t.finals && t.finals >= t.champ);
 });
