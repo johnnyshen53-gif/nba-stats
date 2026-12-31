@@ -29,13 +29,13 @@ async function loadGames() {
   const current = JSON.parse(await readFile(resolve(ROOT, 'data/games.json'), 'utf8'));
   const archives = await Promise.all((current.archive || []).map(async (month) =>
     JSON.parse(await readFile(resolve(ROOT, 'data/archive', 'games-' + month + '.json'), 'utf8'))));
-  const all = [...archives.flat(), ...(current.games || [])].map((g) => ({ ...g, season: current.season }));
+  const all = [...archives.flat(), ...(current.games || [])].filter((g) => g.counts !== false).map((g) => ({ ...g, season: current.season }));
   let files = [];
   try { files = await readdir(resolve(ROOT, 'data/history')); } catch {}
   for (const file of files.filter((f) => /^games-20\d{2}\.json$/.test(f)).sort()) {
     const season = Number(file.match(/\d{4}/)[0]);
     const saved = JSON.parse(await readFile(resolve(ROOT, 'data/history', file), 'utf8'));
-    all.push(...(saved.games || []).map((g) => ({ ...g, season })));
+    all.push(...(saved.games || []).filter((g) => g.counts !== false).map((g) => ({ ...g, season })));
   }
   const unique = new Map();
   for (const game of all) unique.set(game.id, game);
