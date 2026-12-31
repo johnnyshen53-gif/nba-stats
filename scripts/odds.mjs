@@ -43,6 +43,19 @@ export function matchOdds(events, games, now) {
   return list;
 }
 
+// 比賽開打後，把開賽前最後一次的平均賠率記在那場比賽上（g.o），之後回測才有真實賠率可用。
+// old 是上一次存檔：開打後第一次更新時，上一次存的賠率就是「開賽前最後一次」
+export function keepPregame(games, old, now = Date.now()) {
+  const before = new Map((old?.games || []).map((g) => [g.id, g.o])), at = old?.odds?.updated;
+  for (const g of games) {
+    const start = Date.parse(g.time), last = old?.odds?.list?.[g.id];
+    if (g.postponed || start > now) continue; // 延期改時間的比賽要等真正開打再記
+    const saved = before.get(g.id);
+    if (saved && Date.parse(saved.at) < start) g.o = saved;
+    else if (last && Date.parse(at) < start) g.o = { ...last, at };
+  }
+}
+
 export async function updateOdds(old, games, { key, now = Date.now(), base = 'https://api.the-odds-api.com/v4' } = {}) {
   key = key?.trim();
   if (!key) { console.log('國際賠率：沒有設定 ODDS_API_KEY，略過'); return old; }

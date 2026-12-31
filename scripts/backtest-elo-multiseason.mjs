@@ -3,6 +3,7 @@ import { resolve, dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { ELO } from '../stats.js';
 import { calculateMetrics, collectPredictions, fitPlatt, applyPlatt, runBacktest } from './backtest-elo.mjs';
+import { GLOSSARY, analyzeMarket, joinMarket, renderMarket, renderStability, stability } from './backtest-market.mjs';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const fmt = (v, digits = 3) => v == null ? '—' : v.toFixed(digits);
@@ -40,6 +41,24 @@ async function loadGames() {
   const unique = new Map();
   for (const game of all) unique.set(game.id, game);
   return [...unique.values()].sort((a, b) => a.time.localeCompare(b.time) || a.id - b.id);
+}
+
+// 盤口來源有兩種，分開計算，不混在一起：
+// 1. .odds/history/*.json：fetch-odds.mjs 下載的歷史賠率（含抽水，不上傳）
+// 2. 比賽上的 g.o：本站從 2026-12-31 起自己保存的開賽前平均賠率（含抽水）
+async function loadQuotes(games) {
+  const sets = [];
+  let files = [];
+  try { files = (await readdir(resolve(ROOT, '.odds/history'))).filter((f) => f.endsWith('.json')).sort(); } catch {}
+  for (const file of files) {
+    const saved = JSON.parse(await readFile(resolve(ROOT, '.odds/history', file), 'utf8'));
+    let set = sets.find((x) => x.title === saved.title);
+    if (!set) sets.push(set = { title: saved.title, note: saved.note, quotes: new Map() });
+    for (const [id, p, a, h] of saved.games) set.quotes.set(id, { p, a, h });
+  }
+  sets.push({ title: '本站自己保存的賽前平均賠率', note: ['來源：The Odds API 歐洲各家平均，開賽前最後一次抓到的賠率，含抽水，從 2026-12-31 開始累積。'],
+    quotes: new Map(games.filter((g) => g.o).map((g) => [g.id, g.o])) });
+  return sets;
 }
 
 function collectForSeasons(seasons, params) {
@@ -167,7 +186,7 @@ export function renderMultiSeasonReport(result) {
     '- 最早賽季只作訓練資料，不計入測試成績；每個後續賽季都只用過去資料選參數。',
     '- Platt 校準器只使用該測試賽季之前的資料擬合。',
     '- 歷史檔只回補例行賽與季中錦標賽例行賽，不把附加賽、季後賽混入例行賽模型。',
-    '- 未納入歷史賠率快照，因此不計算 ROI、投注收益或 closing-line value。',
+    '- 盤口、Edge、ROI、Yield 與最大回撤列在後面的「盤口與下注策略」，只涵蓋有盤口的比賽。',
     '- 本工具只產生評估報告，不會改動正式網站 Elo 參數。',
   ];
   return lines.join('\n') + '\n';
@@ -176,7 +195,9 @@ export function renderMultiSeasonReport(result) {
 async function main() {
   const games = await loadGames();
   const result = await runMultiSeasonBacktest(games);
-  const report = renderMultiSeasonReport(result);
+  const seasons = groupGamesBySeason(games), rows = collectForSeasons(seasons, ELO);
+  const markets = (await loadQuotes(games)).map((set) => renderMarket(set.title, set.note, analyzeMarket(joinMarket(rows, set.quotes))));
+  const report = [renderMultiSeasonReport(result), ...renderStability(stability(seasons)), ...GLOSSARY, ...markets.flat()].join('\n');
   const path = resolve(ROOT, 'reports/elo-backtest-latest.md');
   await mkdir(dirname(path), { recursive: true });
   await writeFile(path, report);

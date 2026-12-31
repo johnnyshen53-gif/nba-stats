@@ -9,6 +9,10 @@
 | `stats.js` | 球隊名稱、代表色、排名、進階戰績與勝率預測（Elo）、剩餘賽程強度、賽前評分表計算 |
 | `scripts/update.mjs` | 向 BALLDONTLIE 拿比賽、球員每場數據和傷兵名單（球員和傷兵需要付費方案，停訂時網站仍會更新比分），存成 `data/games.json`（只含近 14 天已結束的比賽與球員總計，首頁先下載這個）；14 天前以前的比賽按月拆到 `data/archive/games-YYYY-MM.json`、球員近 10 場明細拆到 `data/players-recent.json`，前端背景載入合併；每場的球員數據依台灣日期存成 `data/box/日期.json` |
 | `scripts/odds.mjs` | 向 The Odds API 拿國際賠率，約一小時一次，只存平均賠率和換算勝率；沒有金鑰就略過 |
+| `scripts/backfill-history.mjs`、`data/history/` | 過去三季例行賽比分，只供回測 |
+| `scripts/backtest-elo-multiseason.mjs`、`scripts/backtest-market.mjs` | 跨賽季回測：預測準度、穩定性、和市場盤口比較、Edge 門檻、Yield、ROI、最大回撤 |
+| `scripts/fetch-odds.mjs` | 下載 BetMGM 歷史收盤賠率供回測（Casey Durfee 整理，CC BY-SA 4.0），只存在 `.odds/`，不上傳 |
+| `.github/workflows/backtest.yml` | 每週一台灣 16:41 自動回測，也可手動執行；報告存成 `reports/elo-backtest-latest.md` |
 | `.github/workflows/update.yml` | 拿資料並上線的流程，由 cron-job.org 定時呼叫，也可以手動執行 |
 
 金鑰只放在 GitHub 的 Secrets（名稱 `BALLDONTLIE_API_KEY`，國際賠率是 `ODDS_API_KEY`），不要寫進任何檔案。
@@ -18,6 +22,10 @@
 ## 驗證過去的賠率
 
 `node scripts/check-odds.mjs`：用 JBot 整理的台灣運彩賠率，算過去 30 天照預測投注的結果。只能手動執行，不可放進排程；賠率存在 `.odds/`，不會上傳。
+
+## 回測
+
+`node scripts/fetch-odds.mjs && node scripts/backtest-elo-multiseason.mjs`：先下載歷史賠率，再產生 `reports/elo-backtest-latest.md`。只產生報告，不改網站的預測公式。
 
 ## 測試
 

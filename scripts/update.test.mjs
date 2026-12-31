@@ -75,3 +75,16 @@ test('先採用的錯誤數據修正後，累計會先扣舊的再加新的', as
   await s.update();
   assert.deepEqual(await s.pm(), { 7: 3, 8: -3 });
 });
+
+test('開賽前最後一次賠率會記在比賽上，之後更新也不會消失', async (t) => {
+  const s = await setup(t, season()), last = { a: 2.1, h: 1.75, p: 0.545, n: 20 }, at = ago(9);
+  await s.update();
+  const d = await s.load();
+  await s.save({ ...d, odds: { updated: at, left: 400, list: { 2: last } } });
+  await s.update();
+  const again = await s.load();
+  assert.deepEqual(again.games.find((g) => g.id === 2).o, { ...last, at });
+  await s.save({ ...again, odds: undefined });
+  await s.update();
+  assert.deepEqual((await s.load()).games.find((g) => g.id === 2).o, { ...last, at });
+});
