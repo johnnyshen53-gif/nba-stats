@@ -299,7 +299,8 @@ export function playerFinder(players) { // 用名字找球員，同名時以同�
   const m = byName(players);
   return (x) => { const a = m.get(plain(x.name)) || []; return a.find((p) => p.team === x.team) || a[0]; };
 }
-export function fillHurt(hurt, players, games) {
+// whole：games 是不是整季都有。只有近 14 天時，缺陣較久的人會算成太晚的日期，所以不碰開始缺陣日
+export function fillHurt(hurt, players, games, whole = true) {
   let changed = false;
   const find = playerFinder(players);
   const list = hurt.map((x) => {
@@ -307,7 +308,7 @@ export function fillHurt(hurt, players, games) {
     const p = find(x);
     if (!p) return x;
     const y = { ...x, min: Math.round(p.min / p.gp * 10) / 10, gp: p.team === x.team ? p.tg : 0 };
-    if (x.status !== 'gtd' && !x.gone && p.team === x.team) {
+    if (whole && x.status !== 'gtd' && !x.gone && p.team === x.team) {
       const first = games.find((g) => g.ab && (g.away === x.team || g.home === x.team) && dayOf(g.time) > p.last); // 最後一次上場後，球隊的下一場
       if (first) y.since = dayOf(first.time);
     }
