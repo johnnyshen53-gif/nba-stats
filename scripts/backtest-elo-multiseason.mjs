@@ -71,10 +71,10 @@ function binsFor(rows) {
   });
 }
 
-export function runMultiSeasonBacktest(games) {
+export async function runMultiSeasonBacktest(games) {
   const seasons = groupGamesBySeason(games);
   const keys = [...seasons.keys()];
-  if (keys.length < 2) return { singleSeason: true, legacy: runBacktest(games), seasons: keys };
+  if (keys.length < 2) return { singleSeason: true, legacy: await runBacktest(games), seasons: keys };
 
   const folds = [];
   for (let i = 1; i < keys.length; i++) {
@@ -175,7 +175,7 @@ export function renderMultiSeasonReport(result) {
 
 async function main() {
   const games = await loadGames();
-  const result = runMultiSeasonBacktest(games);
+  const result = await runMultiSeasonBacktest(games);
   const report = renderMultiSeasonReport(result);
   const path = resolve(ROOT, 'reports/elo-backtest-latest.md');
   await mkdir(dirname(path), { recursive: true });
