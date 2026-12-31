@@ -1,5 +1,5 @@
 // 畫面：讀 data/games.json，依照「目前選了什麼」（state）重畫頁面
-import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, powerTable, withWithout, FEW, projectSeason, restSchedule, SEASON, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, reflected, settle, legsOf, slipNeed, sameName, feedKey, findFeed, syncHurt, TRADED, fillHurt, playerFinder, estimateDpm, readDpms, addDpms, dpmFinder } from './stats.js?v=47';
+import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, powerTable, withWithout, FEW, watchScore, starList, STARS, projectSeason, restSchedule, SEASON, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, reflected, settle, legsOf, slipNeed, sameName, feedKey, findFeed, syncHurt, TRADED, fillHurt, playerFinder, estimateDpm, readDpms, addDpms, dpmFinder } from './stats.js?v=48';
 
 const FAV = 'nba-favs';
 const app = document.getElementById('app');
@@ -765,6 +765,30 @@ function boxCard(g) {
   return `<div id="box" class="card boxcard" data-game-id="${g.id}">${boxInner(g)}</div>`;
 }
 
+// ---- 看球推薦：只替還沒打完的比賽打分數 ----
+let topFor = null, topList = [];
+const stars = () => { if (topFor !== info) { topList = starList(players()); topFor = info; } return topList; };
+function watch(g) {
+  if (!whole || g.final || g.postponed || !pred.home.has(g.id)) return null;
+  const mine = stars().filter((p) => p.team === g.away || p.team === g.home), day = dayOf(g.time);
+  const listed = (p, test) => roster().some((x) => x.team === p.team && !x.gone && !TRADED.test(x.reason || '') && sameName(x.name, p.name) && test(x));
+  const out = mine.filter((p) => listed(p, (x) => outOn(x, day))), here = mine.filter((p) => !out.includes(p)), maybe = here.filter((p) => listed(p, (x) => x.status === 'gtd'));
+  return { g, out, here, maybe, ...watchScore(pred.home.get(g.id), [g.away, g.home].map((id) => pred.rating[id] ?? 1500), here.length) };
+}
+const watchLine = (g) => { const w = watch(g); return w ? `<span class="mark">看頭 <b class="num">${w.total}</b>分</span>` : ''; };
+function watchBox(day) {
+  const list = games.filter((g) => dayOf(g.time) === day && !g.final && !g.postponed);
+  if (!list.length) return '';
+  const head = '<section aria-label="看球推薦"><h2>看球推薦</h2>';
+  if (!whole) return `${head}<p class="note">${historyFailed ? '整季比賽沒有載入成功，現在算會不準。請檢查網路後重新整理。' : '計算中…'}</p></section>`;
+  const best = list.map(watch).filter(Boolean).sort((a, b) => b.total - a.total || a.g.time.localeCompare(b.g.time)).slice(0, 3);
+  const names = (a) => a.map((p) => playerLink(p)).join('、');
+  const why = (w) => { const f = forecast(w.g), avg = w.strong / 30; return [f.toss ? '兩隊實力接近' : w.close >= 15 ? `${nameOf(f.pick)}稍微占優勢` : `${nameOf(f.pick)}明顯較強，可能一面倒`, avg >= 0.6 ? '兩隊平均實力很強' : avg <= 0.3 ? '兩隊平均實力偏弱' : ''].filter(Boolean).join('，'); };
+  return `${head}<div class="best">${best.map((w, i) => `<div class="card pad"><h3>${i ? `第 ${i + 1} 推薦` : '最值得看'}</h3><p><strong>${w.total} 分</strong> <button class="plain" data-game="${w.g.id}">${nameOf(w.g.away)}對${nameOf(w.g.home)}</button> ${liveOf(w.g) ? liveBadge : timeOf(w.g)}</p>
+    <small>${why(w)}。</small><small>${w.here.length ? `球星：${names(w.here)}` : '沒有球星預計上場'}${w.maybe.length ? `（${w.maybe.map((p) => esc(p.name)).join('、')}出賽存疑）` : ''}</small>${w.out.length ? `<small>缺陣：${names(w.out)}</small>` : ''}</div>`).join('')}</div>
+    <p class="foot gap">滿分 100 分：兩隊勝率越接近越高（最多 40）、兩隊實力越強越高（最多 30）、上場球星越多越高（最多 30，4 位滿分）。球星是場均得分加籃板加助攻全聯盟前 ${STARS} 名。傷兵名單常在開賽前才更新，球星會不會上場請再確認。</p></section>`;
+}
+
 // ---- 當天精彩：得分王、大三元、最接近的比賽、最大冷門，只看已經打完的比賽 ----
 const doubles = ([, , pts, reb, ast, stl, blk]) => [pts, reb, ast, stl, blk].filter((v) => v >= 10).length;
 function bestOf(day) {
@@ -805,13 +829,14 @@ function gamesPage() {
     const right = g.postponed ? '延期' : timeOf(g), f = g.final || g.postponed || live ? null : forecast(g);
     return `<button id="g-${g.id}" class="game" data-game="${g.id}" aria-pressed="${on}" ${on ? `style="border-color:${colorOf(g.home)}"` : ''}>
       <span class="${aw ? 'win' : ''}">${nameOf(g.away)}</span><span class="num ${aw ? 'win' : ''}">${g.final ? g.as : live ? live.as : right}</span>
-      <span class="${hw ? 'win' : ''}">${nameOf(g.home)}<i style="background:${colorOf(g.home)}">主場</i></span><span class="num ${hw ? 'win' : ''}">${g.final ? g.hs : live ? live.hs : f ? `<small>${f.toss ? '五五波' : `${nameOf(f.pick)} ${f.top}%`}</small>` : ''}</span>${live ? `<span class="mark">${liveBadge} <b>${periodText(live)}</b></span>` : mark(g) || marketLine(g)}</button>`;
+      <span class="${hw ? 'win' : ''}">${nameOf(g.home)}<i style="background:${colorOf(g.home)}">主場</i></span><span class="num ${hw ? 'win' : ''}">${g.final ? g.hs : live ? live.hs : f ? `<small>${f.toss ? '五五波' : `${nameOf(f.pick)} ${f.top}%`}</small>` : ''}</span>${live ? `<span class="mark">${liveBadge} <b>${periodText(live)}</b></span>` : mark(g) || watchLine(g) + marketLine(g)}</button>`;
   };
   return `<div class="head"><div><h1>${+day.slice(5, 7)} 月 ${+day.slice(8)} 日（${week(day)}）比賽</h1>
       <p>每天早上 6 點到下午 4 點約每 5 分鐘更新一次，晚上 6 點多、9 點多和半夜 12 點多也會更新。時間皆為台灣時間</p>
       <p class="fresh"><span>資料更新：<b>${info.updated ? `${short(dayOf(info.updated))} ${clock(info.updated)}` : '還沒有'}</b></span><a class="btn" href="${RUN}" target="_blank" rel="noopener" title="會開啟 GitHub，再按 Run workflow；只有站長的帳號可以執行">手動更新（站長用）</a></p></div>
       <div class="days"><button id="prev" data-day="${shift(day, -1)}">前一天</button><input id="date" type="date" aria-label="選擇日期" value="${day}"><button id="next" data-day="${shift(day, 1)}">後一天</button><button id="today" class="${day === today() ? 'on' : ''}" data-day="${today()}">今天</button><button id="latest" class="${day === info.latest ? 'on' : ''}" data-day="${info.latest}">最新結果</button></div></div>
     ${mine()}
+    ${watchBox(day)}
     <div id="best">${bestOf(day)}</div>
     ${cur ? `<section class="games" aria-label="比賽"><div class="list">${list.map(item).join('')}</div>${detail(cur)}</section>` : '<p class="note">這一天沒有比賽，可以按「前一天」或「後一天」看看。</p>'}
     ${scoreboard()}`;
