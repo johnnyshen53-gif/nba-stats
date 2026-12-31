@@ -87,7 +87,7 @@ for (const f of await readdir(DIR)) {
 
 // ---- 4. 結算：每種投法每注固定 100 元 ----
 const list = [...found.values()];
-const bet = ({ g, odds }, team) => ({ team, odds: odds[team], p: team === g.home ? pred.home.get(g.id) : 1 - pred.home.get(g.id), back: settle({ stake: STAKE, team, odds: odds[team] }, g) });
+const bet = ({ g, odds }, team) => ({ team, odds: odds[team], p: team === g.home ? pred.home.get(g.id) : 1 - pred.home.get(g.id), back: settle({ game: g.id, stake: STAKE, team, odds: odds[team] }, (id) => id === g.id ? g : undefined) });
 const mine = list.map((x) => ({ ...bet(x, picks.get(x.g.id).team), sure: picks.get(x.g.id).sure }));
 const both = list.flatMap((x) => [bet(x, x.g.away), bet(x, x.g.home)]);
 const pad = (v, n) => { const s = String(v), w = [...s].reduce((t, c) => t + (c.charCodeAt(0) > 0x2e80 ? 2 : 1), 0); return s + ' '.repeat(Math.max(1, n - w)); };
