@@ -1,0 +1,36 @@
+name: 回補 Elo 歷史賽季資料
+
+on:
+  workflow_dispatch:
+    inputs:
+      seasons:
+        description: 'NBA 球季開始年份，以逗號分隔（例如 2023,2024,2025）'
+        required: true
+        default: '2023,2024,2025'
+
+permissions:
+  contents: write
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 下載歷史例行賽資料
+        run: node scripts/backfill-history.mjs
+        env:
+          BALLDONTLIE_API_KEY: ${{ secrets.BALLDONTLIE_API_KEY }}
+          SEASONS: ${{ inputs.seasons }}
+      - name: 提交歷史資料
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/history
+          git diff --cached --quiet || git commit -m "回補多賽季 Elo 歷史資料"
+          git push

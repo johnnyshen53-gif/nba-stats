@@ -88,29 +88,30 @@ export function standings(stats, conf) {
 }
 
 // 賽前勝率預測（Elo 評分）：每隊從 1500 分開始，贏球加分、輸球扣分，贏強隊或大勝加得多
-const ELO = { k: 20, home: 40, b2b: 25, warmup: 10 }; // 主場加 40 分，連兩天出賽扣 25 分，每隊打滿 10 場才計入成績單
+export const ELO = { k: 20, home: 40, b2b: 25, warmup: 10 }; // 主場加 40 分，連兩天出賽扣 25 分，每隊打滿 10 場才計入成績單
 export const TOSS_UP = 0.6; // 勝率不到 60% 的比賽，實測和丟銅板差不多，標成五五波
 
-export function buildPredictions(games) {
+export function buildPredictions(games, options = {}) {
+  const config = { ...ELO, ...options };
   const rating = {}, lastDay = {}, played = {}, home = new Map(), rest = new Map(); // home：比賽編號 → 主隊賽前勝率
   const score = { all: [0, 0], sure: [0, 0], toss: [0, 0] }; // [猜對, 總場數]
   for (const g of games) { // games 已依時間排序，所以每場只用得到賽前的資料
     if (g.postponed || !TEAMS[g.home] || !TEAMS[g.away]) continue;
     const day = usDay(g.time), r = (id) => rating[id] ?? 1500;
-    const tired = (id) => day - lastDay[id] === 1 ? ELO.b2b : 0;
-    const diff = r(g.home) - r(g.away) + ELO.home - tired(g.home) + tired(g.away);
+    const tired = (id) => day - lastDay[id] === 1 ? config.b2b : 0;
+    const diff = r(g.home) - r(g.away) + config.home - tired(g.home) + tired(g.away);
     const p = 1 / (1 + 10 ** (-diff / 400));
     home.set(g.id, p);
     rest.set(g.id, [day - lastDay[g.away], day - lastDay[g.home]]); // 兩隊距離上一場幾天，1 代表連兩天出賽
     lastDay[g.home] = lastDay[g.away] = day;
     if (!g.final) continue;
     const win = g.hs > g.as;
-    if (Math.min(played[g.home] || 0, played[g.away] || 0) >= ELO.warmup) {
+    if (Math.min(played[g.home] || 0, played[g.away] || 0) >= config.warmup) {
       const hit = p > 0.5 === win ? 1 : 0;
       for (const k of ['all', Math.max(p, 1 - p) >= TOSS_UP ? 'sure' : 'toss']) { score[k][0] += hit; score[k][1]++; }
     }
     const margin = Math.abs(g.hs - g.as);
-    const step = ELO.k * (margin + 3) ** 0.8 / (7.5 + 0.006 * (win ? diff : -diff)) * ((win ? 1 : 0) - p);
+    const step = config.k * (margin + 3) ** 0.8 / (7.5 + 0.006 * (win ? diff : -diff)) * ((win ? 1 : 0) - p);
     rating[g.home] = r(g.home) + step; rating[g.away] = r(g.away) - step;
     played[g.home] = (played[g.home] || 0) + 1; played[g.away] = (played[g.away] || 0) + 1;
   }
@@ -135,7 +136,7 @@ export function projectSeason(games, stats, pred, times = 3000) {
       const luck = new Map(list.map((i) => [i, rnd()])), order = [...list].sort((x, y) => won[y] - won[x] || luck.get(x) - luck.get(y)); // 同勝場用抽籤決定先後
       order.forEach((i, r) => { out[i].wins.push(won[i]); out[i].ranks += r + 1; if (r < 6) { out[i].top6++; out[i].playoffs++; } else if (r < 10) out[i].playin++; });
       // 附加賽：7 對 8，贏的晉級；輸的再和 9 對 10 的贏家搶最後一席，都在排名高的主場打
-      const duel = (h, a) => rnd() < beat(base[h] + shift[h] - base[a] - shift[a] + ELO.home) ? [h, a] : [a, h];
+      const duel = (h, a) => rnd() < beat(base[h] + shift[h] - base[a] - shift[a] + config.home) ? [h, a] : [a, h];
       const [in7, lost] = duel(order[6], order[7]), [alive] = duel(order[8], order[9]), [in8] = duel(lost, alive);
       out[in7].playoffs++; out[in8].playoffs++;
     }
