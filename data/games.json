@@ -1,4 +1,4 @@
-{"updated":"2026-12-31T23:00:52.083Z","season":2026,"injuries":{"updated":"2026-12-31T23:00:52.083Z","list":[
+{"updated":"2026-12-31T23:05:31.126Z","season":2026,"injuries":{"updated":"2026-12-31T23:05:31.126Z","list":[
 {"id":1091477603,"team":"ATL","name":"Henri Veesaar","status":"season","back":"","game":"","part":"nose"},
 {"id":56677806,"team":"ATL","name":"Mouhamed Gueye","status":"out","back":"2027-01-12","game":"","part":"eye"},
 {"id":1057263194,"team":"CHA","name":"Kon Knueppel","status":"out","back":"2027-01-08","game":"","part":"hamstring"},
@@ -8,7 +8,7 @@
 {"id":56677856,"team":"LAC","name":"Jordan Miller","status":"out","back":"2027-03-03","game":"","part":""},
 {"id":229,"team":"ORL","name":"Jonathan Isaac","status":"out","back":"2027-01-06","game":"","part":"knee"},
 {"id":1091465870,"team":"ORL","name":"Izaiyah Nelson","status":"out","back":"2027-01-06","game":"","part":"ankle"},
-{"id":1028046422,"team":"PHI","name":"Ariel Hukporti","status":"season","back":"","game":"","part":"achilles"},
+{"id":1028046422,"team":"PHI","name":"Ariel Hukporti","status":"season","back":"","game":"2027-01-02","part":"achilles"},
 {"id":38017698,"team":"PHX","name":"Mark Williams","status":"out","back":"2027-02-04","game":"2027-01-01","part":"shoulder"},
 {"id":38017690,"team":"POR","name":"Shaedon Sharpe","status":"out","back":"2027-03-03","game":"","part":"knee"},
 {"id":1091352835,"team":"SAS","name":"Jayden Quaintance","status":"out","back":"2027-01-08","game":"","part":"knee"},
@@ -66,7 +66,7 @@
 {"id":1028028993,"team":"CLE","name":"Jaylon Tyson","status":"out","back":"2027-01-08","game":"","part":"ankle"},
 {"id":1028028501,"team":"MIN","name":"Terrence Shannon Jr.","status":"out","back":"2027-01-06","game":"2027-01-01","part":"wrist"},
 {"id":56677866,"team":"SAC","name":"Leaky Black","status":"out","back":"2027-01-09","game":"2027-01-01","part":"foot"},
-{"id":1091465199,"team":"DAL","name":"Tobi Lawal","status":"out","back":"2027-01-02","game":"2027-01-02","part":"ankle"},
+{"id":1091465199,"team":"DAL","name":"Tobi Lawal","status":"out","back":"2027-01-03","game":"2027-01-02","part":"ankle"},
 {"id":666956,"team":"CHA","name":"Coby White","status":"out","back":"2027-01-08","game":"","part":"groin"},
 {"id":17896031,"team":"MIN","name":"Nah'Shon Hyland","status":"out","back":"2027-01-03","game":"2027-01-01","part":"ankle"},
 {"id":17553979,"team":"MIN","name":"Jonathan Kuminga","status":"out","back":"2027-01-28","game":"2027-01-01","part":"shoulder"},
@@ -95,8 +95,6 @@
 {"id":375,"team":"NOP","name":"Michael Porter Jr.","status":"gtd","back":"2027-01-01","game":"2027-01-01","part":"illness"},
 {"id":56677857,"team":"HOU","name":"Julian Phillips","status":"out","back":"2027-01-03","game":"2027-01-02","part":""},
 {"id":666626,"team":"UTA","name":"Jaxson Hayes","status":"gtd","back":"2027-01-02","game":"","part":"knee"},
-{"id":145,"team":"PHI","name":"Joel Embiid","status":"gtd","back":"2027-01-02","game":"","part":"ankle"},
-{"id":237,"team":"PHI","name":"LeBron James","status":"gtd","back":"2027-01-02","game":"","part":"back"},
 {"id":2189,"team":"GSW","name":"Gary Payton II","status":"gtd","back":"2027-01-03","game":"","part":"knee"},
 {"id":1091465658,"team":"LAC","name":"Baba Miller","status":"gtd","back":"2027-01-02","game":"","part":"foot"},
 {"id":1091904403,"team":"MIA","name":"Tre Donaldson","status":"out","back":"","game":"2027-01-01","part":""},
@@ -109,7 +107,7 @@
 {"id":1057846840,"team":"BKN","name":"Chaney Johnson","status":"out","back":"","game":"2027-01-01","part":""},
 {"id":1057279425,"team":"BKN","name":"Drake Powell","status":"out","back":"","game":"2027-01-01","part":""},
 {"id":1057279760,"team":"BKN","name":"Ben Saraf","status":"out","back":"","game":"2027-01-01","part":""},
-{"id":1057261935,"team":"PHI","name":"VJ Edgecombe","status":"gtd","back":"2027-01-02","game":"","part":""},
+{"id":1057261935,"team":"PHI","name":"VJ Edgecombe","status":"gtd","back":"2027-01-02","game":"2027-01-02","part":""},
 {"id":117,"team":"GSW","name":"Anthony Davis","status":"gtd","back":"2027-01-03","game":"","part":"shin"},
 {"id":56677858,"team":"GSW","name":"Brandin Podziemski","status":"out","back":"2027-01-16","game":"","part":"nose"},
 {"id":666965,"team":"CHA","name":"Grant Williams","status":"gtd","back":"2027-01-03","game":"","part":"personal"},
@@ -133,7 +131,8 @@
 {"id":1028264794,"team":"DET","name":"Elijah Harkless","status":"gtd","back":"","game":"2027-01-02","part":""},
 {"id":1028028405,"team":"WAS","name":"Alexandre Sarr","status":"gtd","back":"2027-01-02","game":"2027-01-02","part":"thumb"},
 {"id":666577,"team":"DAL","name":"Daniel Gafford","status":"gtd","back":"2027-01-02","game":"2027-01-02","part":"knee"},
-{"id":666747,"team":"DAL","name":"Caleb Martin","status":"gtd","back":"2027-01-02","game":"2027-01-02","part":"ankle"}]},"odds":{"updated":"2026-12-31T23:01:35.807Z","left":482,"list":{"21718401":{"a":1.77,"h":2.08,"p":0.46,"n":25},"21718402":{"a":1.49,"h":2.68,"p":0.357,"n":24},"21718403":{"a":1.17,"h":5.24,"p":0.183,"n":25},"21718404":{"a":2.11,"h":1.74,"p":0.548,"n":25},"21718406":{"a":2.05,"h":1.79,"p":0.534,"n":25}}},"players":{"v":2,"list":[
+{"id":666747,"team":"DAL","name":"Caleb Martin","status":"gtd","back":"2027-01-02","game":"2027-01-02","part":"ankle"},
+{"id":81,"team":"PHI","name":"Kentavious Caldwell-Pope","status":"gtd","back":"","game":"2027-01-02","part":"toe"}]},"odds":{"updated":"2026-12-31T23:01:35.807Z","left":482,"list":{"21718401":{"a":1.77,"h":2.08,"p":0.46,"n":25},"21718402":{"a":1.49,"h":2.68,"p":0.357,"n":24},"21718403":{"a":1.17,"h":5.24,"p":0.183,"n":25},"21718404":{"a":2.11,"h":1.74,"p":0.548,"n":25},"21718406":{"a":2.05,"h":1.79,"p":0.534,"n":25}}},"players":{"v":2,"list":[
 {"id":56677826,"name":"Ausar Thompson","team":"DET","pos":"G-F","gp":32,"tg":32,"last":"2026-12-31","min":944.77,"fgm":148,"fga":280,"m3":1,"a3":8,"ftm":63,"fta":87,"orb":79,"reb":269,"ast":185,"stl":49,"blk":38,"tov":68,"pts":360,"pm":53},
 {"id":101,"name":"John Collins","team":"DET","pos":"F-C","gp":31,"tg":31,"last":"2026-12-27","min":783.19,"fgm":139,"fga":279,"m3":52,"a3":118,"ftm":48,"fta":67,"orb":41,"reb":165,"ast":31,"stl":19,"blk":27,"tov":47,"pts":378,"pm":-26},
 {"id":38017694,"name":"Jalen Duren","team":"DET","pos":"C","gp":4,"tg":4,"last":"2026-12-31","min":71.65,"fgm":16,"fga":32,"m3":2,"a3":3,"ftm":15,"fta":20,"orb":11,"reb":32,"ast":8,"stl":3,"blk":4,"tov":5,"pts":49,"pm":19},
