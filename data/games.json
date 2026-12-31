@@ -1,4 +1,4 @@
-{"updated":"2026-12-31T22:50:47.391Z","season":2026,"injuries":{"updated":"2026-12-31T22:50:47.391Z","list":[
+{"updated":"2026-12-31T23:00:52.083Z","season":2026,"injuries":{"updated":"2026-12-31T23:00:52.083Z","list":[
 {"id":1091477603,"team":"ATL","name":"Henri Veesaar","status":"season","back":"","game":"","part":"nose"},
 {"id":56677806,"team":"ATL","name":"Mouhamed Gueye","status":"out","back":"2027-01-12","game":"","part":"eye"},
 {"id":1057263194,"team":"CHA","name":"Kon Knueppel","status":"out","back":"2027-01-08","game":"","part":"hamstring"},
@@ -132,8 +132,8 @@
 {"id":373,"team":"TOR","name":"Jakob Poeltl","status":"gtd","back":"2027-01-02","game":"2027-01-02","part":"rib"},
 {"id":1028264794,"team":"DET","name":"Elijah Harkless","status":"gtd","back":"","game":"2027-01-02","part":""},
 {"id":1028028405,"team":"WAS","name":"Alexandre Sarr","status":"gtd","back":"2027-01-02","game":"2027-01-02","part":"thumb"},
-{"id":666577,"team":"DAL","name":"Daniel Gafford","status":"gtd","back":"","game":"2027-01-02","part":"knee"},
-{"id":666747,"team":"DAL","name":"Caleb Martin","status":"gtd","back":"","game":"2027-01-02","part":"ankle"}]},"odds":{"updated":"2026-12-31T22:01:32.477Z","left":483,"list":{"21718398":{"a":4.41,"h":1.22,"p":0.783,"n":25},"21718399":{"a":4.99,"h":1.18,"p":0.808,"n":25},"21718400":{"a":2.1,"h":1.75,"p":0.546,"n":25},"21718401":{"a":1.77,"h":2.08,"p":0.46,"n":25},"21718402":{"a":1.49,"h":2.68,"p":0.357,"n":24},"21718403":{"a":1.17,"h":5.24,"p":0.183,"n":24},"21718404":{"a":2.11,"h":1.75,"p":0.547,"n":24},"21718406":{"a":2.05,"h":1.79,"p":0.533,"n":24}}},"players":{"v":2,"list":[
+{"id":666577,"team":"DAL","name":"Daniel Gafford","status":"gtd","back":"2027-01-02","game":"2027-01-02","part":"knee"},
+{"id":666747,"team":"DAL","name":"Caleb Martin","status":"gtd","back":"2027-01-02","game":"2027-01-02","part":"ankle"}]},"odds":{"updated":"2026-12-31T23:01:35.807Z","left":482,"list":{"21718401":{"a":1.77,"h":2.08,"p":0.46,"n":25},"21718402":{"a":1.49,"h":2.68,"p":0.357,"n":24},"21718403":{"a":1.17,"h":5.24,"p":0.183,"n":25},"21718404":{"a":2.11,"h":1.74,"p":0.548,"n":25},"21718406":{"a":2.05,"h":1.79,"p":0.534,"n":25}}},"players":{"v":2,"list":[
 {"id":56677826,"name":"Ausar Thompson","team":"DET","pos":"G-F","gp":32,"tg":32,"last":"2026-12-31","min":944.77,"fgm":148,"fga":280,"m3":1,"a3":8,"ftm":63,"fta":87,"orb":79,"reb":269,"ast":185,"stl":49,"blk":38,"tov":68,"pts":360,"pm":53},
 {"id":101,"name":"John Collins","team":"DET","pos":"F-C","gp":31,"tg":31,"last":"2026-12-27","min":783.19,"fgm":139,"fga":279,"m3":52,"a3":118,"ftm":48,"fta":67,"orb":41,"reb":165,"ast":31,"stl":19,"blk":27,"tov":47,"pts":378,"pm":-26},
 {"id":38017694,"name":"Jalen Duren","team":"DET","pos":"C","gp":4,"tg":4,"last":"2026-12-31","min":71.65,"fgm":16,"fga":32,"m3":2,"a3":3,"ftm":15,"fta":20,"orb":11,"reb":32,"ast":8,"stl":3,"blk":4,"tov":5,"pts":49,"pm":19},
@@ -746,7 +746,7 @@
 {"id":21718399,"time":"2026-12-31T20:00:00.000Z","final":true,"postponed":false,"counts":true,"away":"LAC","home":"CLE","as":123,"hs":135,"aq":[24,39,22,38],"hq":[35,30,36,34],"ab":[43,87,14,27,9,27,13],"hb":[51,89,13,24,9,33,10],"o":{"a":4.99,"h":1.18,"p":0.808,"n":25,"at":"2026-12-31T16:01:27.705Z"}},
 {"id":21718400,"time":"2026-12-31T20:00:00.000Z","final":true,"postponed":false,"counts":true,"away":"ORL","home":"IND","as":135,"hs":110,"aq":[32,29,36,38],"hq":[19,27,26,38],"ab":[50,88,20,22,8,33,11],"hb":[43,85,7,23,8,27,15],"o":{"a":2.1,"h":1.75,"p":0.546,"n":25,"at":"2026-12-31T16:01:27.705Z"}},
 {"id":21718401,"time":"2026-12-31T21:00:00.000Z","final":false,"postponed":false,"counts":true,"away":"DEN","home":"MIN","o":{"a":1.77,"h":2.08,"p":0.46,"n":25,"at":"2026-12-31T16:01:27.705Z"}},
-{"id":21718402,"time":"2026-12-31T23:00:00.000Z","final":false,"postponed":false,"counts":true,"away":"BKN","home":"SAC"},
+{"id":21718402,"time":"2026-12-31T23:00:00.000Z","final":false,"postponed":false,"counts":true,"away":"BKN","home":"SAC","o":{"a":1.49,"h":2.68,"p":0.357,"n":24,"at":"2026-12-31T22:01:32.477Z"}},
 {"id":21718403,"time":"2027-01-01T01:00:00.000Z","final":false,"postponed":false,"counts":true,"away":"LAL","home":"NOP"},
 {"id":21718404,"time":"2027-01-01T01:00:00.000Z","final":false,"postponed":false,"counts":true,"away":"MIA","home":"OKC"},
 {"id":21718406,"time":"2027-01-01T02:00:00.000Z","final":false,"postponed":false,"counts":true,"away":"NYK","home":"PHX"},
