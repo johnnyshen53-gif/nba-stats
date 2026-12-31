@@ -149,7 +149,7 @@ if (old?.season === season && list.length < old.games.length * 0.9) throw new Er
 
 // 名單是空的或暫時失敗就沿用上一次的；方案不含傷兵就不放
 const hurt = rawInjuries ? tidyInjuries(rawInjuries, season, teamOf) : [];
-const injuries = hurt.length ? { updated: now.toISOString(), list: hurt } : rawInjuries === null ? undefined : old?.injuries;
+const injuries = rawInjuries === undefined ? old?.injuries : rawInjuries === null ? undefined : { updated: now.toISOString(), list: hurt };
 
 // ---- 每場球員數據（付費方案才有）：只抓還沒算過的比賽，累加成球員本季總計和球隊每場的四大要素材料 ----
 const VERSION = 2; // 算法改變時加 1，會整季重抓
