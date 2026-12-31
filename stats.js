@@ -147,6 +147,26 @@ export function projectSeason(games, stats, pred, times = 3000) {
   }));
 }
 
+// 剩餘賽程強度：把每隊還沒打完的例行賽對手找出來，平均他們目前的勝率，越高代表越難（同一個對手剩兩場就算兩次）
+// games 一定要是整季的，否則對手勝率會算錯；rest 來自 buildPredictions，1 代表連兩天出賽
+export const SEASON = 82; // 每隊例行賽場數，用來檢查有沒有漏掉還沒改期的比賽
+export function restSchedule(games, stats, rest) {
+  const out = Object.fromEntries(IDS.map((id) => [id, { id, left: 0, foes: 0, strong: 0, home: 0, away: 0, b2b: 0 }]));
+  for (const g of games) {
+    if (g.final || g.postponed || !g.counts || !stats[g.home] || !stats[g.away]) continue;
+    const [da, dh] = rest.get(g.id) || [];
+    for (const [me, foe, side, days] of [[g.away, g.home, 'away', da], [g.home, g.away, 'home', dh]]) {
+      const t = out[me];
+      t.left++; t[side]++; t.foes += stats[foe].pct;
+      if (stats[foe].pct >= 0.5) t.strong++;
+      if (days === 1) t.b2b++;
+    }
+  }
+  // missing：已打加剩下不到 82 場，差的就是延期後還沒排新日期的比賽
+  return Object.values(out).map((t) => ({ ...t, sos: t.left ? t.foes / t.left : null, missing: SEASON - stats[t.id].n - t.left }))
+    .sort((a, b) => (b.sos ?? -1) - (a.sos ?? -1) || b.away - a.away);
+}
+
 // 賽前評分表：公式照「NBA 賽前量化評分模板」試算表，回傳客隊分數，主隊一律是 10 減客隊
 const clamp = (v) => Math.max(0, Math.min(10, v));
 export const FACTORS = [ // 四大要素：名稱、權重、每差多少（百分點）讓客隊加 1 分、是否越低越好

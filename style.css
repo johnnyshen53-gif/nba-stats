@@ -114,6 +114,7 @@ tbody .team { display: inline-flex; align-items: center; min-height: 43px; }
 .hero button { margin-left: auto; color: var(--ink); }
 .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 .three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tiles.duo { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
 .refs .vals { margin: 6px 0; }
 .refs + .line { border-top: 1px solid var(--line); }
 .tile { padding: 14px 18px; }
