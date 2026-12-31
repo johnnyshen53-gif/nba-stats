@@ -93,7 +93,7 @@ export const TOSS_UP = 0.6; // 勝率不到 60% 的比賽，實測和丟銅板�
 
 export function buildPredictions(games, options = {}) {
   const config = { ...ELO, ...options };
-  const rating = {}, lastDay = {}, played = {}, home = new Map(), rest = new Map(); // home：比賽編號 → 主隊賽前勝率
+  const rating = {}, lastDay = {}, played = {}, home = new Map(), rest = new Map(), track = {}; // track：每隊每場打完後的分數，畫走勢圖用； home：比賽編號 → 主隊賽前勝率
   const score = { all: [0, 0], sure: [0, 0], toss: [0, 0] }; // [猜對, 總場數]
   for (const g of games) { // games 已依時間排序，所以每場只用得到賽前的資料
     if (g.postponed || !TEAMS[g.home] || !TEAMS[g.away]) continue;
@@ -113,9 +113,21 @@ export function buildPredictions(games, options = {}) {
     const margin = Math.abs(g.hs - g.as);
     const step = config.k * (margin + 3) ** 0.8 / (7.5 + 0.006 * (win ? diff : -diff)) * ((win ? 1 : 0) - p);
     rating[g.home] = r(g.home) + step; rating[g.away] = r(g.away) - step;
+    for (const id of [g.home, g.away]) (track[id] ??= []).push({ day: dayOf(g.time), r: rating[id] });
     played[g.home] = (played[g.home] || 0) + 1; played[g.away] = (played[g.away] || 0) + 1;
   }
-  return { home, score, rest, rating };
+  return { home, score, rest, rating, track };
+}
+
+// 實力分的現況：目前幾分、聯盟第幾、最近 span 場變多少、本季最高和最低
+export function powerTable(track, span = 10) {
+  const rows = IDS.map((id) => {
+    const all = [1500, ...(track[id] || []).map((x) => x.r)], now = all.at(-1);
+    return { id, now, all, n: all.length - 1, change: now - all[Math.max(0, all.length - 1 - span)], high: Math.max(...all), low: Math.min(...all) };
+  });
+  const order = [...rows].sort((a, b) => b.now - a.now);
+  for (const t of rows) t.rank = order.indexOf(t) + 1;
+  return rows.sort((a, b) => b.change - a.change);
 }
 
 // 賽季末預估：把剩下的例行賽照賽前勝率模擬很多次，統計每隊最後的勝場和名次
@@ -136,7 +148,7 @@ export function projectSeason(games, stats, pred, times = 3000) {
       const luck = new Map(list.map((i) => [i, rnd()])), order = [...list].sort((x, y) => won[y] - won[x] || luck.get(x) - luck.get(y)); // 同勝場用抽籤決定先後
       order.forEach((i, r) => { out[i].wins.push(won[i]); out[i].ranks += r + 1; if (r < 6) { out[i].top6++; out[i].playoffs++; } else if (r < 10) out[i].playin++; });
       // 附加賽：7 對 8，贏的晉級；輸的再和 9 對 10 的贏家搶最後一席，都在排名高的主場打
-      const duel = (h, a) => rnd() < beat(base[h] + shift[h] - base[a] - shift[a] + config.home) ? [h, a] : [a, h];
+      const duel = (h, a) => rnd() < beat(base[h] + shift[h] - base[a] - shift[a] + ELO.home) ? [h, a] : [a, h];
       const [in7, lost] = duel(order[6], order[7]), [alive] = duel(order[8], order[9]), [in8] = duel(lost, alive);
       out[in7].playoffs++; out[in8].playoffs++;
     }

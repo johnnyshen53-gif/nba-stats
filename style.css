@@ -310,7 +310,9 @@ tbody .team { display: inline-flex; align-items: center; min-height: 43px; }
 @media (max-width: 891px) { .tolist { display: block; position: sticky; bottom: 12px; z-index: 2; margin: 16px 0 0 auto; box-shadow: 0 4px 14px rgba(20, 33, 61, .25); } html:has(.tolist) { scroll-padding-bottom: 72px; } }
 
 /* 球員個人頁和走勢圖 */
-.tile strong span { color: inherit; display: inline; }
+.tile strong span, .tile small span { color: inherit; display: inline; }
+.tile small .pos { color: var(--blue); }
+.tile small .neg { color: #9A4A00; }
 .hero a { color: inherit; text-underline-offset: 4px; }
 .stats { margin-bottom: 14px; }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-bottom: 14px; font-size: 14px; }
@@ -346,3 +348,12 @@ tbody .team { display: inline-flex; align-items: center; min-height: 43px; }
 .best strong { font-size: 20px; }
 .best small { display: block; color: var(--mute); }
 .best .plain { min-height: 32px; padding: 0; border: 0; background: none; color: var(--blue); text-decoration: underline; }
+
+/* 實力走勢 */
+.legend i.dash { height: 0; background: none !important; border-top: 2px dashed var(--mute); }
+.lead { margin-bottom: 12px; }
+.pad > .lead { color: var(--ink); }
+.more summary { min-height: 44px; display: flex; align-items: center; color: var(--blue); text-decoration: underline; cursor: pointer; }
+.spark { display: block; width: 130px; height: 32px; margin-left: auto; overflow: visible; }
+.spark polyline { fill: none; stroke: #2563EB; stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.spark line { stroke: #94A3B8; stroke-width: 1; vector-effect: non-scaling-stroke; }

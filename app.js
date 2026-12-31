@@ -1,5 +1,5 @@
 // 畫面：讀 data/games.json，依照「目前選了什麼」（state）重畫頁面
-import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, projectSeason, restSchedule, SEASON, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, reflected, settle, legsOf, slipNeed, sameName, feedKey, findFeed, syncHurt, TRADED, fillHurt, playerFinder, estimateDpm, readDpms, addDpms, dpmFinder } from './stats.js?v=45';
+import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, powerTable, projectSeason, restSchedule, SEASON, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, reflected, settle, legsOf, slipNeed, sameName, feedKey, findFeed, syncHurt, TRADED, fillHurt, playerFinder, estimateDpm, readDpms, addDpms, dpmFinder } from './stats.js?v=46';
 
 const FAV = 'nba-favs';
 const app = document.getElementById('app');
@@ -844,16 +844,53 @@ function sosTable() {
     <p class="foot">對手平均勝率是把剩下每一場對手的目前勝率加起來平均，同一隊還要打兩次就算兩次。${pct(0.5 + HARD)} 以上標偏難，${pct(0.5 - HARD)} 以下標偏輕鬆。排名只看對手強弱；主客場和連兩天出賽也會影響難度，列在旁邊一起參考。只算例行賽，每隊共 ${SEASON} 場。對手之後的傷兵和交易看不出來。</p>`;
 }
 
+// ---- 實力走勢：每場打完後的實力分（Elo），和預測勝率用的是同一套 ----
+const DUO = ['#2563EB', '#D97706']; // 走勢圖固定用這兩色，有些球隊的代表色太接近，放在一起分不出來
+const POWER_NOTE = '實力分每隊開季都是 1500 分，贏球加分、輸球扣分，贏強隊或贏很多分加得更多。兩隊差 100 分，在中立場地大約是 64% 對 36%。只看比分、主客場和是否連兩天出賽，不含傷兵；換過主力的隊，分數要打幾場才會跟上。';
+const points = (v) => `<span class="${Math.round(v) > 0 ? 'pos' : Math.round(v) < 0 ? 'neg' : ''}">${Math.round(v) > 0 ? '+' : Math.round(v) < 0 ? '−' : ''}${Math.abs(Math.round(v))}</span>`;
+const noPower = () => `<p class="note">${historyFailed ? '整季比賽沒有載入成功，現在算會不準。請檢查網路後重新整理。' : '正在讀取整季比賽，讀完就會顯示…'}</p>`;
+function powerChart(ids) {
+  if (!whole) return noPower();
+  const all = ids.flatMap((id) => pred.track[id] || []).map((x) => x.day).sort();
+  if (!all.length) return '<p class="note">還沒有打完的比賽。</p>';
+  const days = [];
+  for (let d = shift(all[0], -1); d <= all.at(-1); d = shift(d, 1)) days.push(d); // 開季前一天是起點 1500 分
+  const lines = ids.map((id, i) => { let r = 1500; const at = new Map((pred.track[id] || []).map((x) => [x.day, x.r])); return { name: nameOf(id), color: DUO[i], ys: days.map((d) => (r = at.get(d) ?? r)) }; });
+  const flat = lines.flatMap((l) => l.ys), xs = days.map((_, i) => i / (days.length - 1));
+  const marks = days.flatMap((d, i) => d.endsWith('-01') && xs[i] > 0.02 && xs[i] < 0.98 ? [[xs[i], `${+d.slice(5, 7)} 月`]] : []);
+  const ends = days.filter((d, i) => i === days.length - 1 || days[i + 1].endsWith('-01'));
+  return `${legend([...lines.map((l) => [l.name, l.color]), ['聯盟平均 1500', 'var(--mute)', 'dash']])}
+    ${chart('power', { label: `${ids.map(nameOf).join('和')}實力走勢圖`, xs, lines, ref: [1500], ticks: niceTicks(Math.min(1450, ...flat), Math.max(1550, ...flat)), marks, tips: days.map((d, i) => [short(d), lines.map((l) => [l.name, Math.round(l.ys[i]), l.color])]) })}
+    <details class="more"><summary>看每個月底的分數</summary><div class="scroll"><table><thead><tr><th scope="col">日期</th>${lines.map((l) => `<th scope="col">${l.name}</th>`).join('')}</tr></thead><tbody>${ends.map((d) => `<tr><th scope="row">${short(d)}</th>${lines.map((l) => `<td>${Math.round(l.ys[days.indexOf(d)])}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>`;
+}
+function powerPage() { // 30 隊放在一起，最近 10 場進步最多的排前面
+  if (!whole) return noPower();
+  const rows = powerTable(pred.track), lo = Math.min(...rows.map((t) => t.low)), hi = Math.max(...rows.map((t) => t.high));
+  const top = (name, list) => `<div class="card tile"><span>${name}</span><strong>${list.map((t) => nameOf(t.id)).join('、')}</strong><small>最近 10 場 ${list.map((t) => points(t.change)).join('、')} 分</small></div>`;
+  const spark = (t) => `<svg class="spark" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><line x1="0" x2="100" y1="${(hi - 1500) / (hi - lo) * 100}" y2="${(hi - 1500) / (hi - lo) * 100}"/><polyline points="${t.all.map((r, i) => `${(i / Math.max(1, t.n) * 100).toFixed(1)},${((hi - r) / (hi - lo) * 100).toFixed(1)}`).join(' ')}"/></svg>`;
+  return `<section><h2>誰正在變強</h2><div class="tiles duo">${top('最近變強最多', rows.slice(0, 3))}${top('最近變弱最多', rows.slice(-3).reverse())}</div></section>
+    <section><h2>30 隊比較，由進步最多到退步最多</h2><div class="card scroll"><table class="wide fix"><thead><tr>${['球隊', '最近 10 場變化', '開季到現在', '目前實力分', '實力排名', '本季最高', '本季最低', '目前戰績'].map((x) => `<th scope="col">${x}</th>`).join('')}</tr></thead><tbody>
+    ${rows.map((t, i) => `<tr class="${isFav(t.id) ? 'hl' : ''}"><th scope="row"><span class="rank">${i + 1}</span>${teamLink(t.id)}</th><td><b>${points(t.change)}</b></td><td>${spark(t)}</td><td>${Math.round(t.now)}</td><td>第 ${t.rank}</td><td>${Math.round(t.high)}</td><td>${Math.round(t.low)}</td><td>${stats[t.id].w} 勝 ${stats[t.id].l} 敗</td></tr>`).join('')}</tbody></table></div></section>
+    <p class="foot">${POWER_NOTE}小圖的橫線是聯盟平均 1500 分，30 隊用同一個比例，可以直接比較。</p>`;
+}
+function powerBox(id) { // 球隊頁
+  const t = whole && powerTable(pred.track).find((x) => x.id === id);
+  return `<section><h2>實力走勢</h2><div class="card pad">${t ? `<p class="lead">目前 <b>${Math.round(t.now)}</b> 分，聯盟第 ${t.rank}；最近 10 場 ${points(t.change)} 分。</p>` : ''}${powerChart([id])}</div><p class="foot gap">線往上是變強，往下是變弱。${POWER_NOTE}</p></section>`;
+}
+
 function teamsPage() {
   const conf = state.conf || (state.favs[0] ? TEAMS[state.favs[0]][1] : '東區');
   const rows = standings(stats, conf);
   const tab = (c) => { const n = state.favs.filter((id) => TEAMS[id][1] === c).length; return `<button id="c-${c}" class="${c === conf ? 'on' : ''}" aria-pressed="${c === conf}" data-conf="${c}">${c}${n ? `（我的 ${n} 隊）` : ''}</button>`; };
   const part = (name, list) => `<section><h2>${name}</h2><div class="card scroll"><table class="wide fix"><thead><tr>${['球隊', '勝', '敗', '勝率', '勝差', '場均得分', '場均失分', '淨勝分', '近十場'].map((x) => `<th scope="col">${x}</th>`).join('')}</tr></thead><tbody>
     ${list.map((t) => `<tr class="${isFav(t.id) ? 'hl' : ''}"><th scope="row"><span class="rank">${t.rank}</span>${teamLink(t.id)}</th><td>${t.w}</td><td>${t.l}</td><td><b>${pct(t.pct)}</b></td><td>${t.gb ? t.gb.toFixed(1) : '—'}</td><td>${t.ppg.toFixed(1)}</td><td>${t.opp.toFixed(1)}</td><td class="${t.net < 0 ? 'neg' : 'pos'}">${t.net < 0 ? '−' : '+'}${Math.abs(t.net).toFixed(1)}</td><td>${t.w10} 勝 ${t.l10} 敗</td></tr>`).join('')}</tbody></table></div></section>`;
-  const views = `<div class="days view">${[['now', '目前排名'], ['end', '賽季末預估'], ['sos', '剩餘賽程']].map(([v, t]) => `<button id="end-${v}" class="${state.view === v ? 'on' : ''}" aria-pressed="${state.view === v}" data-view="${v}">${t}</button>`).join('')}</div>`;
+  const views = `<div class="days view">${[['now', '目前排名'], ['end', '賽季末預估'], ['sos', '剩餘賽程'], ['power', '實力走勢']].map(([v, t]) => `<button id="end-${v}" class="${state.view === v ? 'on' : ''}" aria-pressed="${state.view === v}" data-view="${v}">${t}</button>`).join('')}</div>`;
   if (state.view === 'sos') return `<div class="head"><div><h1>剩餘賽程強度</h1><p>看每一隊接下來到例行賽結束，要打的對手有多強。點球隊名稱看詳細數據</p></div></div>
     ${views}
     ${sosTable()}`;
+  if (state.view === 'power') return `<div class="head"><div><h1>球隊實力走勢</h1><p>看哪一隊最近變強、哪一隊變弱。點球隊名稱看完整的走勢圖</p></div></div>
+    ${views}
+    ${powerPage()}`;
   return `<div class="head"><div><h1>${conf}戰績排名</h1><p>點球隊名稱看詳細數據。前 6 名直接進季後賽，第 7 到 10 名要先打附加賽</p></div><div class="days">${tab('東區')}${tab('西區')}</div></div>
     ${views}
     ${state.view === 'end' ? endTable(conf) : `${part('季後賽區', rows.slice(0, 6))}${part('附加賽區', rows.slice(6, 10))}${part('第 11 名以後', rows.slice(10))}
@@ -1091,6 +1128,7 @@ function teamPage() {
       <div class="now"><small>目前</small><strong>${streak}</strong></div>
       <button id="star" data-star="${id}" aria-pressed="${isFav(id)}">${isFav(id) ? '取消喜好球隊' : '加入喜好球隊'}</button></div>
     <section><h2>各種情況的戰績</h2><div class="tiles">${tiles.map(([name, x]) => `<div class="card tile"><span>${name}</span><strong>${wl(x)}</strong><small>${x.n ? `勝率 ${pct(x.pct)}` : ''}</small></div>`).join('')}</div></section>
+    ${powerBox(id)}
     ${endTiles(id)}
     <section><h2>四節強弱</h2><div class="card pad"><p>${t.n ? `${cn(order[0])}表現最好，${cn(order[3])}最弱。` : ''}長條往右代表平均贏分，往左代表平均輸分。</p>${quarterChart([id])}</div></section>
     ${teamPlayers(id)}
@@ -1132,6 +1170,7 @@ function comparePage() {
     <select id="${key}">${IDS.map((x) => `<option value="${x}" ${x === id ? 'selected' : ''} ${x === other ? 'disabled' : ''}>${nameOf(x)}</option>`).join('')}</select><div>領先 <strong>${n}</strong> 項</div></div>`;
   return `<div class="narrow"><div class="head"><div><h1>球隊對比</h1><p>長條越長數字越大，粗體是那一項表現較好的一方</p></div></div>
     <div class="card"><div class="sides">${side(L, 'left', R, '左邊', wins)}${side(R, 'right', L, '右邊', wr)}</div><div class="metrics">${bars}</div></div>
+    <section><h2>實力走勢</h2><div class="card pad">${powerChart([L, R])}</div><p class="foot gap">線往上是變強，往下是變弱。${POWER_NOTE}</p></section>
     <section><h2>四節比較</h2><div class="card pad"><p>長條往右代表那一節平均贏分，往左代表平均輸分。</p>${quarterChart([L, R])}</div></section>
     ${matchup(L, R)}
     <p class="foot">場均失分越低越好，所以粗體標在數字較小的一方。主場、客場和 5 分內的比賽依勝率比較。</p></div>`;
@@ -1173,7 +1212,7 @@ function press(b) {
     return;
   }
   if (d.plsort) { Object.assign(state.pl, { sort: d.plsort, more: 50 }); render(); return; }
-  if (d.view) { state.view = d.view; if (d.view === 'sos' && historyFailed) { historyFailed = false; loadHistory(); } render(); return; }
+  if (d.view) { state.view = d.view; if ((d.view === 'sos' || d.view === 'power') && historyFailed) { historyFailed = false; loadHistory(); } render(); return; }
   if (d.plmore) { state.pl.more += 50; render(); return; }
   if (d.leg) { addLeg(gameOf(+b.closest('.bet').dataset.gameId), d.leg); return; }
   if (d.unleg) { slip = slip.filter((x) => x.game !== +d.unleg); saveSlip(); render(); return; }
@@ -1314,7 +1353,7 @@ async function fetchHistory() {
     if (filled.changed) { hurt = filled.list; saveHurt(); } else autoSave(); // 存檔裡的舊投注結果也跟著補齊
     if (!waiting.size) refresh(); // 有操作在等時先不重畫，免得清掉剛輸入的金額
     return true;
-  } catch (err) { console.error('舊比賽載入失敗，排名與預測只用近 14 天資料', err); historyFailed = true; if (state.view === 'sos' || page() === 'player') refresh(); return false; }
+  } catch (err) { console.error('舊比賽載入失敗，排名與預測只用近 14 天資料', err); historyFailed = true; refresh(); return false; }
 }
 
 try {
