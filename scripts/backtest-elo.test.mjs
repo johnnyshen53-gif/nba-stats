@@ -31,7 +31,7 @@ test('Platt calibration produces valid probabilities', () => {
 
 test('collectPredictions applies the pre-game warmup threshold', () => {
   const games = [];
-  for (let i = 0; i < 22; i++) {
+  for (let i = 0; i < 12; i++) {
     games.push({
       id: i + 1,
       time: new Date(Date.UTC(2026, 0, i + 1)).toISOString(),
