@@ -1,5 +1,5 @@
 // 畫面：讀 data/games.json，依照「目前選了什麼」（state）重畫頁面
-import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, projectSeason, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, reflected, settle, legsOf, slipNeed, sameName, feedKey, findFeed, syncHurt, TRADED, fillHurt, playerFinder, estimateDpm, readDpms, addDpms, dpmFinder } from './stats.js?v=39';
+import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, projectSeason, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, reflected, settle, legsOf, slipNeed, sameName, feedKey, findFeed, syncHurt, TRADED, fillHurt, playerFinder, estimateDpm, readDpms, addDpms, dpmFinder } from './stats.js?v=40';
 
 const FAV = 'nba-favs';
 const app = document.getElementById('app');
@@ -1094,6 +1094,31 @@ document.addEventListener('visibilitychange', () => {
 });
 addEventListener('hashchange', () => { state.open = false; render(); scrollTo(0, 0); });
 
+// 首頁瘦身：主檔只含近 14 天已結束的比賽與球員總計，先畫出來；
+// 14 天前以前的比賽（data/archive/）和球員近 10 場明細（data/players-recent.json）
+// 背景載入，合併後重算戰績、排名與預測再重畫。正在輸入時不重畫，下次切頁自然會是完整的。
+let historyDone = false;
+async function loadHistory() {
+  if (historyDone || (!info.archive?.length && !info.recent)) return;
+  historyDone = true;
+  try {
+    const get = async (path) => { const r = await fetch(path, { cache: 'no-cache' }); if (!r.ok) throw new Error(r.status); return r.json(); };
+    const [archived, recent] = await Promise.all([
+      Promise.all((info.archive || []).map((m) => get(`data/archive/games-${m}.json`))).then((a) => a.flat()),
+      info.recent ? get('data/players-recent.json') : null,
+    ]);
+    const have = new Set(games.map((g) => g.id));
+    games = [...archived.filter((g) => !have.has(g.id)), ...games].sort((a, b) => a.time.localeCompare(b.time) || a.id - b.id);
+    if (recent?.list) { const r = new Map(recent.list); for (const p of players()) if (r.has(p.id)) p.r = r.get(p.id); }
+    stats = buildStats(games);
+    pred = buildPredictions(games);
+    sheetRec = sheetRecord(games, pred.rest);
+    future = null;
+    guess = estimateDpm(players(), games);
+    if (!['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) render();
+  } catch (err) { console.error('舊比賽載入失敗，排名與預測只用近 14 天資料', err); historyDone = false; }
+}
+
 try {
   // 優先讀含即時比分的網站版（部署時產生、不進 repo），沒有就退回 repo 版
   let res = await fetch('data/games-live.json', { cache: 'no-cache' }).catch(() => null);
@@ -1113,6 +1138,7 @@ try {
   const filled = fillHurt(synced.list, players(), games);
   if (synced.changed || filled.changed) { hurt = filled.list; try { localStorage.setItem(HURT, JSON.stringify(hurt)); } catch {} }
   render();
+  loadHistory(); // 背景補齊封存的舊比賽與球員近況，到了再重算排名與預測
   resumeBackup(); // 接回自動存檔，順便把新的比賽結果寫進檔案
 } catch (err) {
   console.error(err);

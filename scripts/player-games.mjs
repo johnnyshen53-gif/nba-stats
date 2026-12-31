@@ -32,7 +32,9 @@ async function ask(params) {
   console.error('試了 5 次都失敗，已抓到的有存檔，稍後再執行一次就會接著抓'); process.exit(1);
 }
 
-const { games, season } = JSON.parse(await readFile(new URL('../data/games.json', import.meta.url), 'utf8'));
+const { games: mainGames, season, archive } = JSON.parse(await readFile(new URL('../data/games.json', import.meta.url), 'utf8'));
+// 主檔只放近 14 天已結束的比賽，14 天前以前的在 data/archive/，合併回完整賽程
+const games = [...(await Promise.all((archive || []).map(async (m) => JSON.parse(await readFile(new URL(`../data/archive/games-${m}.json`, import.meta.url), 'utf8'))))).flat(), ...mainGames];
 await mkdir(new URL('../.odds/', import.meta.url), { recursive: true });
 let saved = { season, fields: ['player', 'team', 'min', ...FIELDS], names: {}, games: {} };
 try { const s = JSON.parse(await readFile(OUT, 'utf8')); if (s.season === season) saved = s; } catch {}
