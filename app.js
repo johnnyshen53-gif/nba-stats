@@ -1,5 +1,5 @@
 // 畫面：讀 data/games.json，依照「目前選了什麼」（state）重畫頁面
-import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, projectSeason, restSchedule, SEASON, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, reflected, settle, legsOf, slipNeed, sameName, feedKey, findFeed, syncHurt, TRADED, fillHurt, playerFinder, estimateDpm, readDpms, addDpms, dpmFinder } from './stats.js?v=43';
+import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, projectSeason, restSchedule, SEASON, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, reflected, settle, legsOf, slipNeed, sameName, feedKey, findFeed, syncHurt, TRADED, fillHurt, playerFinder, estimateDpm, readDpms, addDpms, dpmFinder } from './stats.js?v=44';
 
 const FAV = 'nba-favs';
 const app = document.getElementById('app');
@@ -23,12 +23,13 @@ const teamId = () => { const id = location.hash.match(/^#team\/([A-Z]{3})$/)?.[1
 const signed = (v) => { const s = Math.abs(v).toFixed(1); return s === '0.0' ? s : (v < 0 ? '−' : '+') + s; };
 const wl = (x) => x.n ? `${x.w} 勝 ${x.l} 敗` : '還沒有';
 const teamLink = (id) => `<a class="team" href="#team/${id}">${nameOf(id)}</a>`;
-const page = () => teamId() ? 'team' : ({ '#teams': 'teams', '#compare': 'compare', '#sim': 'sim', '#real': 'real', '#injury': 'injury', '#players': 'players' })[location.hash] || 'games';
+const playerId = () => +location.hash.match(/^#player\/(\d+)$/)?.[1] || null;
+const page = () => teamId() ? 'team' : playerId() ? 'player' : ({ '#teams': 'teams', '#compare': 'compare', '#sim': 'sim', '#real': 'real', '#injury': 'injury', '#players': 'players' })[location.hash] || 'games';
 
 function header() {
   const p = page(), f = state.favs;
   const label = !f.length ? '選喜好球隊' : '喜好球隊：' + (f.length < 3 ? f.map(nameOf).join('、') : `${nameOf(f[0])}等 ${f.length} 隊`);
-  const link = (id, hash, text) => `<a href="${hash}" ${p === id || (p === 'team' && id === 'teams') ? 'aria-current="page"' : ''}>${text}</a>`;
+  const link = (id, hash, text) => `<a href="${hash}" ${p === id || (p === 'team' && id === 'teams') || (p === 'player' && id === 'players') ? 'aria-current="page"' : ''}>${text}</a>`;
   const group = (conf) => `<h3>${conf}</h3><div class="checks">${IDS.filter((id) => TEAMS[id][1] === conf).map((id) =>
     `<label><input type="checkbox" id="f-${id}" data-fav="${id}" ${isFav(id) ? 'checked' : ''}>${nameOf(id)}</label>`).join('')}</div>`;
   return `<header><div class="bar"><strong class="brand">NBA 數據站</strong>
@@ -751,7 +752,8 @@ function boxInner(g) {
 }
 function boxTable(rows, id) { // 欄位順序和 update.mjs 的 LINE 一致
   const names = ['時間', '得分', '籃板', '助攻', '抄截', '阻攻', '失誤', '投籃', '三分', '罰球', '正負值'];
-  const row = ([name, sec, pts, reb, ast, stl, blk, tov, fgm, fga, m3, a3, ftm, fta, pm]) => `<tr><th scope="row">${esc(name)}</th><td>${clockOf(sec)}</td><td><b>${pts}</b></td>
+  const link = (name) => { const p = finder({ name, team: id }); return p ? playerLink(p) : esc(name); };
+  const row = ([name, sec, pts, reb, ast, stl, blk, tov, fgm, fga, m3, a3, ftm, fta, pm]) => `<tr><th scope="row">${link(name)}</th><td>${clockOf(sec)}</td><td><b>${pts}</b></td>
     ${[reb, ast, stl, blk, tov, `${fgm}-${fga}`, `${m3}-${a3}`, `${ftm}-${fta}`].map((v) => `<td>${v}</td>`).join('')}<td>${plusMinus(pm)}</td></tr>`;
   return `<div class="scroll" tabindex="0" role="region" aria-label="${nameOf(id)}球員數據"><table class="pl boxt"><thead><tr><th scope="col">球員</th>${names.map((x) => `<th scope="col">${x}</th>`).join('')}</tr></thead><tbody>${rows.map(row).join('')}</tbody></table></div>
     <p class="hint boxmsg">依上場時間排序。投籃、三分、罰球是「投進-出手」；正負值是他在場時球隊贏或輸幾分。手機可以左右滑動表格看其他欄位。</p>`;
@@ -859,7 +861,7 @@ function hurtTag(p) {
   const x = hurt.find((y) => !y.gone && !TRADED.test(y.reason || '') && y.team === p.team && sameName(y.name, p.name)) || feed().find((f) => f.team === p.team && sameName(f.name, p.name));
   return x ? ` <span class="tag">${STATUS[x.status]}</span>` : '';
 }
-const playerRow = (p, cols, rank, showTeam) => `<tr class="${showTeam && isFav(p.team) ? 'hl' : ''}"><th scope="row">${rank ? `<span class="rank">${rank}</span>` : ''}<b>${esc(p.name)}</b>${hurtTag(p)}</th>${showTeam ? `<td>${TEAMS[p.team] ? teamLink(p.team) : esc(p.team)}</td>` : ''}${cols.map((k, i) => `<td>${showTeam && !i ? `<b>${COLS[k][2](COLS[k][1](p))}</b>` : COLS[k][2](COLS[k][1](p))}</td>`).join('')}</tr>`;
+const playerRow = (p, cols, rank, showTeam) => `<tr class="${showTeam && isFav(p.team) ? 'hl' : ''}"><th scope="row">${rank ? `<span class="rank">${rank}</span>` : ''}${playerLink(p)}${hurtTag(p)}</th>${showTeam ? `<td>${TEAMS[p.team] ? teamLink(p.team) : esc(p.team)}</td>` : ''}${cols.map((k, i) => `<td>${showTeam && !i ? `<b>${COLS[k][2](COLS[k][1](p))}</b>` : COLS[k][2](COLS[k][1](p))}</td>`).join('')}</tr>`;
 
 // 近況：把最近幾場的明細加總成和整季一樣的格式，就能用同一套算法
 const RECENT = ['fgm', 'fga', 'm3', 'a3', 'ftm', 'fta', 'orb', 'reb', 'ast', 'stl', 'blk', 'tov', 'pts'];
@@ -885,7 +887,7 @@ function recentTable() {
   if (!found.length) return `<p class="note">${players().some((p) => p.r) ? `找不到符合的球員。請用英文名字搜尋，而且本季至少要出賽 ${n} 場。` : '下一次自動更新完成後，這裡就會出現近況。'}</p>`;
   return `<p class="foot gap0" aria-live="polite">最近 ${n} 場，依${name}${{ value: '', up: '增加最多', down: '減少最多' }[order]}排序，共 ${found.length} 人</p>
     <div class="card scroll"><table class="wide pl"><thead><tr><th scope="col">球員</th><th scope="col">球隊</th><th scope="col">${name}</th>${total ? '' : '<th scope="col">和本季差</th><th scope="col">本季</th>'}${cols.map((k) => `<th scope="col"><button class="plain" data-plsort="${k}">${COLS[k][0]}</button></th>`).join('')}</tr></thead><tbody>
-    ${found.slice(0, f.more).map(({ p, now, v, rank }) => `<tr class="${isFav(p.team) ? 'hl' : ''}"><th scope="row">${q ? '' : `<span class="rank">${rank}</span>`}<b>${esc(p.name)}</b>${hurtTag(p)}</th><td>${TEAMS[p.team] ? teamLink(p.team) : esc(p.team)}</td><td><b>${show(v)}</b></td>${total ? '' : `<td>${gapText(key, v, val(p))}</td><td>${show(val(p))}</td>`}${cols.map((k) => `<td>${COLS[k][2](COLS[k][1](now))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    ${found.slice(0, f.more).map(({ p, now, v, rank }) => `<tr class="${isFav(p.team) ? 'hl' : ''}"><th scope="row">${q ? '' : `<span class="rank">${rank}</span>`}${playerLink(p)}${hurtTag(p)}</th><td>${TEAMS[p.team] ? teamLink(p.team) : esc(p.team)}</td><td><b>${show(v)}</b></td>${total ? '' : `<td>${gapText(key, v, val(p))}</td><td>${show(val(p))}</td>`}${cols.map((k) => `<td>${COLS[k][2](COLS[k][1](now))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
     ${found.length > f.more ? `<div class="row left"><button data-plmore="1">再顯示 50 人</button></div>` : ''}`;
 }
 
@@ -903,7 +905,7 @@ function playersTable() {
 function playersPage() {
   if (!players().length) return '<h1>球員數據</h1><p class="note">下一次自動更新完成後，這裡就會出現球員數據。</p>';
   const f = state.pl;
-  return `<div class="head"><div><h1>球員數據</h1><p>例行賽場均，每次更新自動計算；累計正負值是加總，不是場均</p></div></div>
+  return `<div class="head"><div><h1>球員數據</h1><p>點球員名字看他每場的表現和走勢。例行賽場均，每次更新自動計算；累計正負值是加總，不是場均</p></div></div>
     <div class="card pad plform"><label>搜尋球員<input id="pl-q" type="search" placeholder="英文名字，例如 Doncic" autocomplete="off" value="${esc(f.q)}"></label>
       <label>球隊<select id="pl-team"><option value="all">全部球隊</option>${IDS.map((id) => `<option value="${id}" ${f.team === id ? 'selected' : ''}>${nameOf(id)}</option>`).join('')}</select></label>
       <label>期間<select id="pl-span">${[[0, '本季'], [10, '最近 10 場'], [5, '最近 5 場']].map(([v, t]) => `<option value="${v}" ${f.span === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
@@ -912,6 +914,122 @@ function playersPage() {
       <label class="check"><input id="pl-all" type="checkbox" ${f.all ? 'checked' : ''}> 包含出賽較少的球員</label></div>
     <div id="pl-out">${playersTable()}</div>
     <p class="foot">${f.span ? `只算球員自己有上場的最近 ${f.span} 場，預設只列兩週內有上場、出賽達球隊一半場次的球員。本季數字包含這幾場。場次少時，命中率高低多半是運氣；分鐘變化比較能看出球隊有沒有重用他。` : '排行預設只列出賽達球隊一半場次的球員；命中率另外要求每場至少投進 3 球、三分 1 球或罰球 1.5 球，真實命中率要場均 8 分。真實命中率把三分和罰球一起算進去。轉隊球員的數據是整季合計。'} 累計正負值是把每場「他在場時球隊贏或輸幾分」加起來，${f.span ? `這裡只加最近 ${f.span} 場` : '轉隊球員包含前一隊的比賽'}；它也受隊友強弱影響，不能只看它判斷個人能力。</p>`;
+}
+
+// ---- 球員個人頁：整季每場紀錄（data/log/球隊.json），一隊一個小檔，點進來才下載 ----
+const playerLink = (p) => `<a class="team" href="#player/${p.id}"><b>${esc(p.name)}</b></a>`;
+const logs = {}; // 球隊 → 'wait' 下載中、'fail' 失敗，或 { 球員編號: 每場紀錄 }
+async function loadLog(team) {
+  logs[team] = 'wait';
+  try {
+    const res = await fetch(`data/log/${team}.json`, { cache: 'no-cache' });
+    if (!res.ok) throw new Error(res.status);
+    logs[team] = await res.json();
+  } catch (err) { console.error(err); logs[team] = 'fail'; }
+  if (page() === 'player' || page() === 'team') refresh();
+}
+// 每場紀錄要配上整季比賽才知道對手和比分，兩個都到齊才能用；還沒好就回傳要顯示的文字
+function logOf(team) {
+  if (logs[team] === undefined) loadLog(team);
+  if (historyFailed || logs[team] === 'fail') return { wait: `<p class="note">每場紀錄沒有載入成功，請檢查網路。 <button data-logretry="${team}">再試一次</button></p>` };
+  if (!whole || logs[team] === 'wait') return { wait: '<p class="note">正在讀取整季每場紀錄…</p>' };
+  return { list: logs[team] };
+}
+const LOG = ['pts', 'reb', 'ast', 'stl', 'blk', 'tov', 'fgm', 'fga', 'm3', 'a3', 'ftm', 'fta', 'pm']; // 順序和 update.mjs 的 LINE 一致
+function playerLog(rows) { // 換成有欄位名稱的格式，並找出那場比賽
+  const find = new Map(games.map((g) => [g.id, g]));
+  return (rows || []).map(([id, home, sec, ...v]) => {
+    const g = find.get(id);
+    return g?.final && { g, home: !!home, team: home ? g.home : g.away, foe: home ? g.away : g.home, mine: home ? g.hs : g.as, theirs: home ? g.as : g.hs, sec, min: sec / 60, ...Object.fromEntries(LOG.map((k, i) => [k, v[i]])) };
+  }).filter(Boolean);
+}
+// 把幾場加總成和整季一樣的格式，就能沿用 COLS 的算法
+const addUp = (rows) => ({ gp: rows.length, min: sum(rows.map((x) => x.min)), ...Object.fromEntries(LOG.map((k) => [k, sum(rows.map((x) => x[k]))])) });
+
+// ---- 走勢圖：線用 SVG，文字用一般網頁文字，手機上才不會縮得太小 ----
+// xs：每個點的左右位置（0 到 1）；lines：[{ name, color, ys, xs? }]；bars：每場一根長條；tips：指到某一點時顯示的文字 [標題, [[名稱, 數字, 顏色], …]]
+const charts = {};
+function chart(id, { label, xs, lines = [], bars, ref, ticks, marks, tips, fmt = (v) => v }) {
+  const lo = ticks[0], hi = ticks.at(-1), y = (v) => (hi - v) / (hi - lo) * 100, w = bars ? Math.min(3, 70 / xs.length) : 0;
+  charts[id] = { xs, tips };
+  return `<div class="plot" data-chart="${id}" tabindex="0" role="group" aria-label="${label}，可用左右方向鍵逐點查看">
+    <div class="yaxis" aria-hidden="true">${ticks.map((t) => `<span style="top:${y(t)}%">${fmt(t)}</span>`).join('')}</div>
+    <div class="area"><div class="grid" aria-hidden="true">${ticks.map((t) => `<i class="${bars && t === 0 ? 'zero' : ''}" style="top:${y(t)}%"></i>`).join('')}${ref ? `<i class="ref" style="top:${y(ref[0])}%"></i>` : ''}</div>
+      ${bars ? `<div class="cols" aria-hidden="true">${bars.map((v, i) => `<i style="left:${xs[i] * 100 - w / 2}%;width:${w}%;top:${y(Math.max(0, v))}%;height:${Math.abs(y(v) - y(0))}%"></i>`).join('')}</div>` : ''}
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${lines.map((l) => `<polyline points="${l.ys.map((v, i) => `${((l.xs || xs)[i] * 100).toFixed(2)},${y(v).toFixed(2)}`).join(' ')}" stroke="${l.color}"/>`).join('')}</svg>
+      <i class="cross" hidden></i><div class="tip" hidden></div></div>
+    <div class="xaxis" aria-hidden="true">${marks.map(([x, t]) => `<span style="left:${x * 100}%">${t}</span>`).join('')}</div></div><p class="sr" aria-live="polite" id="say-${id}"></p>`;
+}
+const legend = (items) => `<div class="legend">${items.map(([name, color, kind]) => `<span><i class="${kind || ''}" style="background:${color}"></i>${name}</span>`).join('')}</div>`;
+function niceTicks(lo, hi) { // 座標軸用整數間隔，大約 4 到 6 格
+  const step = [1, 2, 5, 10, 20, 25, 50, 100, 200].find((s) => (hi - lo) / s <= 5) || 500, out = [];
+  for (let v = Math.floor(lo / step) * step; ; v += step) { out.push(v); if (v >= hi && out.length > 1) return out; }
+}
+function point(el, i, speak) { // 顯示第 i 個點的數字
+  const c = charts[el.dataset.chart], tip = el.querySelector('.tip'), cross = el.querySelector('.cross'), off = i == null;
+  tip.hidden = cross.hidden = off;
+  if (off) return;
+  el.dataset.at = i;
+  const x = c.xs[i], [title, rows] = c.tips[i];
+  tip.innerHTML = `<small>${title}</small>${rows.map(([name, v, color]) => `<div>${color ? `<i style="background:${color}"></i>` : ''}<b>${v}</b> ${name}</div>`).join('')}`;
+  cross.style.left = `${x * 100}%`;
+  const room = el.querySelector('.area').clientWidth, half = tip.offsetWidth / 2;
+  tip.style.left = `${Math.max(half, Math.min(room - half, x * room))}px`;
+  if (speak) document.getElementById(`say-${el.dataset.chart}`).textContent = `${title}，${rows.map(([name, v]) => `${name} ${v}`).join('，')}`;
+}
+const nearest = (el, clientX) => { const r = el.querySelector('.area').getBoundingClientRect(), x = (clientX - r.left) / r.width, { xs } = charts[el.dataset.chart]; return xs.reduce((best, v, i) => Math.abs(v - x) < Math.abs(xs[best] - x) ? i : best, 0); };
+for (const type of ['pointermove', 'pointerdown']) app.addEventListener(type, (e) => {
+  const el = e.target.closest('.plot');
+  for (const other of document.querySelectorAll('.plot')) if (other !== el && !other.matches(':focus-visible')) point(other, null);
+  if (el) point(el, nearest(el, e.clientX));
+});
+app.addEventListener('pointerout', (e) => { if (e.pointerType === 'mouse' && !e.relatedTarget?.closest?.('.plot')) document.querySelectorAll('.plot').forEach((el) => point(el, null)); });
+app.addEventListener('focusout', (e) => { if (e.target.matches('.plot')) point(e.target, null); });
+app.addEventListener('keydown', (e) => {
+  const el = e.target.matches('.plot') && e.target, move = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+  if (!el || !move) return;
+  e.preventDefault();
+  const n = charts[el.dataset.chart].xs.length, at = el.querySelector('.tip').hidden ? (move > 0 ? -1 : n) : +el.dataset.at;
+  point(el, Math.max(0, Math.min(n - 1, at + move)), true);
+});
+
+const STATS = { pts: '得分', reb: '籃板', ast: '助攻', m3: '三分進球', min: '分鐘', pm: '正負值' };
+const FORM = '#1E40AF', EACH = '#A9BCE0';
+function formChart(rows) { // 每場長條＋近 5 場平均線
+  const k = STATS[state.stat] ? state.stat : 'pts', name = STATS[k], n = rows.length;
+  const v = rows.map((x) => x[k]), avg = v.map((_, i) => sum(v.slice(Math.max(0, i - 4), i + 1)) / Math.min(5, i + 1));
+  const xs = v.map((_, i) => (i + 0.5) / n), show = (x) => k === 'pm' ? signed(x).replace('.0', '') : k === 'min' ? one(x) : x;
+  const marks = [], step = Math.ceil(n / 5);
+  for (let i = 0; i < n; i += step) marks.push([xs[i], short(dayOf(rows[i].g.time))]);
+  const tips = rows.map((x, i) => [`${short(dayOf(x.g.time))} ${x.home ? '主場' : '客場'}對${nameOf(x.foe)}（${x.mine > x.theirs ? '勝' : '敗'}）`, [[name, show(x[k]), EACH], [`近 ${Math.min(5, i + 1)} 場平均`, k === 'pm' ? signed(avg[i]) : one(avg[i]), FORM]]]);
+  return `<div class="days stats" role="group" aria-label="選擇走勢圖項目">${Object.entries(STATS).map(([s, t]) => `<button id="st-${s}" data-stat="${s}" class="${s === k ? 'on' : ''}" aria-pressed="${s === k}">${t}</button>`).join('')}</div>
+    ${legend([[`每場${name}`, EACH, 'box'], ['近 5 場平均', FORM]])}
+    ${chart('form', { label: `每場${name}走勢圖`, xs, bars: v, lines: [{ color: FORM, ys: avg }], ticks: niceTicks(Math.min(0, ...v), Math.max(1, ...v)), marks, tips })}`;
+}
+
+function playerPage() {
+  const p = players().find((x) => x.id === playerId()), back = '<a class="back" href="#players">回球員數據</a>';
+  if (!p) return `${back}<h1>找不到這名球員</h1><p class="note">他本季可能還沒有出賽紀錄。請回球員數據頁搜尋其他人。</p>`;
+  const tile = (k) => `<div class="card tile"><span>${COLS[k][0]}</span><strong>${COLS[k][2](COLS[k][1](p))}</strong></div>`;
+  const spot = { G: '後衛', F: '前鋒', C: '中鋒' }, pos = [...(p.pos || '')].filter((c) => spot[c]).map((c) => spot[c]).join('／');
+  const { wait, list } = logOf(p.team), rows = list ? playerLog(list[p.id]) : [];
+  const body = () => {
+    if (wait) return wait;
+    if (!rows.length) return '<p class="note">他的每場紀錄還沒有整理好，會在之後的更新補上。</p>';
+    const cols = ['gp', 'min', 'pts', 'reb', 'ast', 'stl', 'blk', 'tov', 'fg', 'tp', 'ft', 'ts'];
+    const line = (name, part) => { const a = addUp(part); return part.length ? `<tr><th scope="row"><b>${name}</b></th>${cols.map((k) => `<td>${COLS[k][2](COLS[k][1](a))}</td>`).join('')}<td>${signed(a.pm / a.gp)}</td></tr>` : ''; };
+    const home = rows.filter((x) => x.home), away = rows.filter((x) => !x.home), few = Math.min(home.length, away.length) < 10;
+    const newest = [...rows].reverse(), shown = state.logAll ? newest : newest.slice(0, 10), moved = rows.some((x) => x.team !== p.team);
+    const game = (x) => `<tr><th scope="row"><button class="plain" data-goto="${x.g.id}">${short(dayOf(x.g.time))} ${x.home ? '主' : '客'} ${nameOf(x.foe)}</button></th><td><span class="${x.mine > x.theirs ? 'pos' : 'neg'}">${x.mine > x.theirs ? '勝' : '敗'}</span> ${x.mine}:${x.theirs}</td>${moved ? `<td>${nameOf(x.team)}</td>` : ''}<td>${clockOf(x.sec)}</td><td><b>${x.pts}</b></td>${['reb', 'ast', 'stl', 'blk', 'tov'].map((k) => `<td>${x[k]}</td>`).join('')}<td>${x.fgm}-${x.fga}</td><td>${x.m3}-${x.a3}</td><td>${x.ftm}-${x.fta}</td><td>${plusMinus(x.pm)}</td></tr>`;
+    return `<section><h2>每場走勢</h2><div class="card pad">${formChart(rows)}</div><p class="foot gap">只列有上場的比賽，由左到右是開季到現在。深色線往上，代表最近的表現比前一陣子好。用滑鼠或手指指著圖，可以看那一場的數字。</p></section>
+      <section><h2>主場、客場和近況</h2><div class="card scroll"><table class="wide pl"><thead><tr><th scope="col">情況</th>${cols.map((k) => `<th scope="col">${COLS[k][0]}</th>`).join('')}<th scope="col">平均正負值</th></tr></thead><tbody>${line('本季', rows)}${line('主場', home)}${line('客場', away)}${rows.length > 10 ? line('最近 10 場', rows.slice(-10)) : ''}${rows.length > 5 ? line('最近 5 場', rows.slice(-5)) : ''}</tbody></table></div>
+        <p class="foot gap">出賽以外都是場均。${few ? '主場或客場還不到 10 場，差距多半是運氣，僅供參考。' : '差距小的時候多半是運氣，差很多才值得注意。'}</p></section>
+      <section><h2>每場紀錄</h2><div class="card scroll"><table class="wide pl"><thead><tr><th scope="col">比賽</th>${['結果', ...(moved ? ['球隊'] : []), '時間', '得分', '籃板', '助攻', '抄截', '阻攻', '失誤', '投籃', '三分', '罰球', '正負值'].map((t) => `<th scope="col">${t}</th>`).join('')}</tr></thead><tbody>${shown.map(game).join('')}</tbody></table></div>
+        ${rows.length > 10 ? `<div class="row left"><button id="log-all" data-logall="1">${state.logAll ? '只看最近 10 場' : `看全部 ${rows.length} 場`}</button></div>` : ''}<p class="foot">點比賽可以看那一場的比分和全隊數據。投籃、三分、罰球是「投進-出手」。只計例行賽。</p></section>`;
+  };
+  return `${back}<div class="hero" style="background:${colorOf(p.team)}"><div><h1>${esc(p.name)}</h1><p><a href="#team/${p.team}">${nameOf(p.team)}</a>${pos ? `　${pos}` : ''}　出賽 ${p.gp} 場${hurtTag(p)}</p></div></div>
+    <section><h2>本季場均</h2><div class="tiles">${['pts', 'reb', 'ast', 'min', 'fg', 'tp', 'ts', 'pm'].map(tile).join('')}</div></section>
+    ${body()}`;
 }
 
 function teamPlayers(id) {
@@ -994,7 +1112,7 @@ function render() {
   const top = document.querySelector('.panel')?.scrollTop;
   lateOpen = +document.querySelector('.late[open]')?.dataset.late || null; // 重畫前先記住
   const p = page();
-  const body = !games.length ? '<h1>還沒有比賽資料</h1><p class="note">第一次自動更新完成後，這裡就會出現比賽。</p>' : p === 'team' ? teamPage() : p === 'teams' ? teamsPage() : p === 'compare' ? comparePage() : p === 'sim' || p === 'real' ? betsPage(p === 'real') : p === 'injury' ? injuryPage() : p === 'players' ? playersPage() : gamesPage();
+  const body = !games.length ? '<h1>還沒有比賽資料</h1><p class="note">第一次自動更新完成後，這裡就會出現比賽。</p>' : p === 'team' ? teamPage() : p === 'teams' ? teamsPage() : p === 'compare' ? comparePage() : p === 'sim' || p === 'real' ? betsPage(p === 'real') : p === 'injury' ? injuryPage() : p === 'players' ? playersPage() : p === 'player' ? playerPage() : gamesPage();
   const when = info.updated ? new Date(info.updated).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', dateStyle: 'medium', timeStyle: 'short', hour12: false }) : '';
   app.innerHTML = `${header()}<main>${body}</main><footer>${when ? `資料更新：${when}　` : ''}數據來源：BALLDONTLIE${info.odds ? '、The Odds API（國際賠率）' : ''}。本站為個人製作，與 NBA 官方無關。</footer>`;
   if (id) document.getElementById(id)?.focus({ preventScroll: true });
@@ -1058,6 +1176,9 @@ function press(b) {
   if (d.act === 'clear') setFavs([]);
   if (d.day) Object.assign(state, { day: d.day, game: null });
   if (d.box) { state.box = { game: +b.closest('#box').dataset.gameId, team: d.box }; showBox(); document.getElementById(`box-${d.box}`)?.focus({ preventScroll: true }); return; }
+  if (d.stat) { state.stat = d.stat; render(); return; }
+  if (d.logall) { state.logAll = !state.logAll; render(); return; }
+  if (d.logretry) { if (historyFailed) { historyFailed = false; loadHistory(); } if (logs[d.logretry] === 'fail') delete logs[d.logretry]; render(); return; }
   if (d.boxretry) { loadBox(d.boxretry); showBox(); return; }
   if (d.game) state.game = +d.game;
   if (d.star) setFavs(isFav(d.star) ? state.favs.filter((x) => x !== d.star) : [...state.favs, d.star]);
@@ -1125,7 +1246,7 @@ document.addEventListener('visibilitychange', () => {
   opened = today();
   if (follow) { Object.assign(state, { day: opened, game: null }); if (['', '#games'].includes(location.hash)) render(); }
 });
-addEventListener('hashchange', () => { state.open = false; render(); scrollTo(0, 0); });
+addEventListener('hashchange', () => { state.open = false; state.logAll = false; render(); scrollTo(0, 0); });
 
 // 首頁瘦身：主檔只含近 14 天已結束的比賽與球員總計，先畫出來；
 // 14 天前以前的比賽（data/archive/）和球員近 10 場明細（data/players-recent.json）
@@ -1163,7 +1284,7 @@ async function fetchHistory() {
     if (filled.changed) { hurt = filled.list; saveHurt(); } else autoSave(); // 存檔裡的舊投注結果也跟著補齊
     if (!waiting.size) refresh(); // 有操作在等時先不重畫，免得清掉剛輸入的金額
     return true;
-  } catch (err) { console.error('舊比賽載入失敗，排名與預測只用近 14 天資料', err); historyFailed = true; if (state.view === 'sos') refresh(); return false; }
+  } catch (err) { console.error('舊比賽載入失敗，排名與預測只用近 14 天資料', err); historyFailed = true; if (state.view === 'sos' || page() === 'player') refresh(); return false; }
 }
 
 try {

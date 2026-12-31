@@ -8,6 +8,7 @@
 | `app.js` | 畫面、按鈕、傷兵名單、貼上 Databallr DPM 、模擬投注（假錢）與真錢投注記帳（不代為下注；都只存在瀏覽器，可自動備份成檔案） |
 | `stats.js` | 球隊名稱、代表色、排名、進階戰績與勝率預測（Elo）、剩餘賽程強度、賽前評分表計算 |
 | `scripts/update.mjs` | 向 BALLDONTLIE 拿比賽、球員每場數據和傷兵名單（球員和傷兵需要付費方案，停訂時網站仍會更新比分），存成 `data/games.json`（只含近 14 天已結束的比賽與球員總計，首頁先下載這個）；14 天前以前的比賽按月拆到 `data/archive/games-YYYY-MM.json`、球員近 10 場明細拆到 `data/players-recent.json`，前端背景載入合併；每場的球員數據依台灣日期存成 `data/box/日期.json` |
+| `scripts/player-log.mjs` | 把 `data/box/` 依球員重新整理成整季每場紀錄，部署時寫進網站的 `data/log/球隊.json`（不進 GitHub），球員個人頁用 |
 | `scripts/odds.mjs` | 向 The Odds API 拿國際賠率，約一小時一次，只存平均賠率和換算勝率；沒有金鑰就略過 |
 | `scripts/backfill-history.mjs`、`data/history/` | 過去三季例行賽比分，只供回測 |
 | `scripts/backtest-elo-multiseason.mjs`、`scripts/backtest-market.mjs` | 跨賽季回測：預測準度、穩定性、和市場盤口比較、Edge 門檻、Yield、ROI、最大回撤 |
