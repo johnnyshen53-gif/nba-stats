@@ -1,5 +1,5 @@
 // 畫面：讀 data/games.json，依照「目前選了什麼」（state）重畫頁面
-import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, powerTable, projectSeason, restSchedule, SEASON, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, reflected, settle, legsOf, slipNeed, sameName, feedKey, findFeed, syncHurt, TRADED, fillHurt, playerFinder, estimateDpm, readDpms, addDpms, dpmFinder } from './stats.js?v=46';
+import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, powerTable, withWithout, FEW, projectSeason, restSchedule, SEASON, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, reflected, settle, legsOf, slipNeed, sameName, feedKey, findFeed, syncHurt, TRADED, fillHurt, playerFinder, estimateDpm, readDpms, addDpms, dpmFinder } from './stats.js?v=47';
 
 const FAV = 'nba-favs';
 const app = document.getElementById('app');
@@ -1074,6 +1074,27 @@ function formChart(rows) { // 每場長條＋近 5 場平均線
     ${chart('form', { label: `每場${name}走勢圖`, xs, bars: v, lines: [{ color: FORM, ys: avg }], ticks: niceTicks(Math.min(0, ...v), Math.max(1, ...v)), marks, tips })}`;
 }
 
+const LINK_ONLY = '這只是兩種比賽的成績差別，不代表都是他造成的：對手強弱、主客場、其他人受傷都會影響。';
+const unsure = '<span class="tag">僅供參考</span>';
+function absence(p, rows) { // 球員頁：他有打和沒打
+  const x = withWithout(games, stats, p.team, rows);
+  if (!x) return '';
+  const head = '<section><h2>他有打和沒打</h2>', line = (name, t) => `<tr><th scope="row"><b>${name}</b></th><td>${t.n}</td><td>${t.w} 勝 ${t.l} 敗</td><td>${pct(t.pct)}</td><td>${signed(t.diff)}</td><td>${pct(t.foe)}</td></tr>`;
+  if (!x.off.n) return `${head}<p class="note">他在${nameOf(p.team)}從第一次上場到現在每場都有打，沒有可以比較的比賽。</p></section>`;
+  const d = Math.round((x.on.pct - x.off.pct) * 100), say = `他有打時，${nameOf(p.team)}勝率${d ? `${d > 0 ? '高' : '低'} ${Math.abs(d)} 個百分點` : '一樣'}，平均分差${Math.abs(x.gap) < 0.05 ? '一樣' : `${x.gap > 0 ? '好' : '差'} ${Math.abs(x.gap).toFixed(1)} 分`}。`;
+  return `${head}<div class="card"><p class="pad say">${say}${x.few ? unsure : ''}</p><div class="scroll"><table class="wide sm"><thead><tr>${['', '場數', '戰績', '勝率', '平均分差', '對手平均勝率'].map((t) => `<th scope="col">${t}</th>`).join('')}</tr></thead><tbody>${line('有打', x.on)}${line('沒打', x.off)}</tbody></table></div></div>
+    <p class="foot gap">${x.few ? `有打或沒打不到 ${FEW} 場，幾場輸贏就會差很多，請不要當真。` : ''}${LINK_ONLY}只算他在${nameOf(p.team)}第一次上場以後的比賽，沒打包含受傷、輪休和教練沒派他上場。</p></section>`;
+}
+function absenceTable(id) { // 球隊頁：主要輪換球員放在一起比
+  const title = '<section><h2>缺陣影響</h2>', { wait, list } = logOf(id);
+  if (wait) return `${title}${wait}</section>`;
+  const rows = players().filter((p) => p.team === id && p.min / p.gp >= 15).map((p) => ({ p, x: withWithout(games, stats, id, playerLog(list[p.id])) })).filter(({ x }) => x?.off.n).sort((a, b) => a.x.few - b.x.few || b.p.min / b.p.gp - a.p.min / a.p.gp);
+  if (!rows.length) return `${title}<p class="note">主要球員到現在每場都有打，沒有可以比較的比賽。</p></section>`;
+  const cell = (t) => `<td>${t.w} 勝 ${t.l} 敗</td><td>${signed(t.diff)}</td>`;
+  return `${title}<div class="card scroll"><table class="wide pl"><thead><tr>${['球員', '有打', '平均分差', '沒打', '平均分差', '有打減沒打', '可信度'].map((t) => `<th scope="col">${t}</th>`).join('')}</tr></thead><tbody>${rows.map(({ p, x }) => `<tr><th scope="row">${playerLink(p)}${hurtTag(p)}</th>${cell(x.on)}${cell(x.off)}<td><b class="${x.gap > 0 ? 'pos' : 'neg'}">${signed(x.gap)}</b></td><td>${x.few ? unsure : '場數較多'}</td></tr>`).join('')}</tbody></table></div>
+    <p class="foot gap">「有打減沒打」是正數，代表他上場的比賽球隊贏得比較多。有打或沒打不到 ${FEW} 場會標「僅供參考」。${LINK_ONLY}只列平均上場 15 分鐘以上、至少缺過一場的球員，從他在這隊第一次上場以後算起。</p></section>`;
+}
+
 function playerPage() {
   const p = players().find((x) => x.id === playerId()), back = '<a class="back" href="#players">回球員數據</a>';
   if (!p) return `${back}<h1>找不到這名球員</h1><p class="note">他本季可能還沒有出賽紀錄。請回球員數據頁搜尋其他人。</p>`;
@@ -1091,6 +1112,7 @@ function playerPage() {
     return `<section><h2>每場走勢</h2><div class="card pad">${formChart(rows)}</div><p class="foot gap">只列有上場的比賽，由左到右是開季到現在。深色線往上，代表最近的表現比前一陣子好。用滑鼠或手指指著圖，可以看那一場的數字。</p></section>
       <section><h2>主場、客場和近況</h2><div class="card scroll"><table class="wide pl"><thead><tr><th scope="col">情況</th>${cols.map((k) => `<th scope="col">${COLS[k][0]}</th>`).join('')}<th scope="col">平均正負值</th></tr></thead><tbody>${line('本季', rows)}${line('主場', home)}${line('客場', away)}${rows.length > 10 ? line('最近 10 場', rows.slice(-10)) : ''}${rows.length > 5 ? line('最近 5 場', rows.slice(-5)) : ''}</tbody></table></div>
         <p class="foot gap">出賽以外都是場均。${few ? '主場或客場還不到 10 場，差距多半是運氣，僅供參考。' : '差距小的時候多半是運氣，差很多才值得注意。'}</p></section>
+      ${absence(p, rows)}
       <section><h2>每場紀錄</h2><div class="card scroll"><table class="wide pl"><thead><tr><th scope="col">比賽</th>${['結果', ...(moved ? ['球隊'] : []), '時間', '得分', '籃板', '助攻', '抄截', '阻攻', '失誤', '投籃', '三分', '罰球', '正負值'].map((t) => `<th scope="col">${t}</th>`).join('')}</tr></thead><tbody>${shown.map(game).join('')}</tbody></table></div>
         ${rows.length > 10 ? `<div class="row left"><button id="log-all" data-logall="1">${state.logAll ? '只看最近 10 場' : `看全部 ${rows.length} 場`}</button></div>` : ''}<p class="foot">點比賽可以看那一場的比分和全隊數據。投籃、三分、罰球是「投進-出手」。只計例行賽。</p></section>`;
   };
@@ -1132,6 +1154,7 @@ function teamPage() {
     ${endTiles(id)}
     <section><h2>四節強弱</h2><div class="card pad"><p>${t.n ? `${cn(order[0])}表現最好，${cn(order[3])}最弱。` : ''}長條往右代表平均贏分，往左代表平均輸分。</p>${quarterChart([id])}</div></section>
     ${teamPlayers(id)}
+    ${absenceTable(id)}
     <div class="two"><section><h2>最近 10 場</h2><div class="card">${past.map(row).join('') || '<p class="pad">還沒有比賽</p>'}</div></section>
     <section><h2>接下來 5 場</h2><div class="card">${next.map(row).join('') || '<p class="pad">目前沒有排定</p>'}</div></section></div>
     <p class="foot">點任何一場可以看該場比分。戰績只計例行賽。勝率是依過去比分推算的預測，不含傷兵與輪休。</p>`;
