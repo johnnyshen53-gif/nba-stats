@@ -159,6 +159,27 @@ export const STARS = 30;
 // 球星：場均得分＋籃板＋助攻最高的 30 人，至少出賽 5 場
 export const starList = (players) => players.filter((p) => p.gp >= 5).map((p) => ({ p, v: (p.pts + p.reb + p.ast) / p.gp })).sort((a, b) => b.v - a.v).slice(0, STARS).map((x) => x.p);
 
+// 近期爆發榜：最近 5 場和「這 5 場以前」的自己比
+// 表現分＝得分＋籃板＋助攻＋抄截＋阻攻－失誤－投籃沒進－罰球沒進（聯盟常用的 EFF）
+// 先換算成「和平常一樣的上場時間」再比，單純多打幾分鐘不會算成進步
+// timeOf：比賽編號 → 開賽時間。p.r 是近 10 場明細：[比賽編號, 分鐘, 投進, 出手, 三分進, 三分出手, 罰球進, 罰球出手, 進攻籃板, 籃板, 助攻, 抄截, 阻攻, 失誤, 得分, 正負值]
+export const HOT = { span: 5, base: 10, baseMin: 20, nowMin: 15, gap: 4, min: 5, rest: 14 };
+const LINE = { fgm: 2, fga: 3, ftm: 6, fta: 7, reb: 9, ast: 10, stl: 11, blk: 12, tov: 13, pts: 14 };
+export function formList(players, timeOf) {
+  const eff = (t) => t.pts + t.reb + t.ast + t.stl + t.blk - t.tov - (t.fga - t.fgm) - (t.fta - t.ftm), out = [];
+  for (const p of players) {
+    const last = (p.r || []).slice(-HOT.span), n = p.gp - HOT.span;
+    if (last.length < HOT.span || n < HOT.base) continue;
+    const now = { gp: HOT.span, min: sum(last.map((x) => x[1])), ...Object.fromEntries(Object.entries(LINE).map(([k, i]) => [k, sum(last.map((x) => x[i]))])) };
+    const base = { gp: n, ...Object.fromEntries(['min', ...Object.keys(LINE)].map((k) => [k, p[k] - now[k]])) }; // 平常＝整季減掉這 5 場
+    const usual = base.min / n, lately = now.min / HOT.span;
+    if (usual < HOT.baseMin || lately < HOT.nowMin) continue;
+    const days = p.r.slice(-HOT.span - 1).map((x) => Date.parse(timeOf(x[0])) / 864e5); // 多看一場，才知道這 5 場之前是不是停了很久
+    out.push({ p, now, base, change: (eff(now) / now.min - eff(base) / base.min) * usual, more: lately - usual, rest: Math.round(Math.max(...days.slice(1).map((d, i) => d - days[i]))) });
+  }
+  return out.sort((a, b) => b.change - a.change);
+}
+
 // 賽季末預估：把剩下的例行賽照賽前勝率模擬很多次，統計每隊最後的勝場和名次
 // DRIFT：每次模擬時讓各隊實力隨機高低一點，代表之後的傷兵、交易和狀態變化（本季回測，80% 範圍約有 82% 命中）
 const DRIFT = 60;

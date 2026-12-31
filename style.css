@@ -367,3 +367,7 @@ tbody .team { display: inline-flex; align-items: center; min-height: 43px; }
 .half + .half { border-top: 1px solid var(--line); }
 .mrow { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 44px; }
 .mrow small { color: var(--mute); }
+
+/* 近期爆發榜 */
+.hot td, .hot tbody th { padding-top: 8px; padding-bottom: 8px; line-height: 1.35; }
+.hot td small { color: var(--mute); white-space: nowrap; }
