@@ -1,10 +1,11 @@
 // 畫面：讀 data/games.json，依照「目前選了什麼」（state）重畫頁面
-import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, powerTable, withWithout, FEW, watchScore, starList, STARS, projectSeason, restSchedule, SEASON, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, reflected, settle, legsOf, slipNeed, sameName, feedKey, findFeed, syncHurt, TRADED, fillHurt, playerFinder, estimateDpm, readDpms, addDpms, dpmFinder } from './stats.js?v=49';
+import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, powerTable, withWithout, FEW, watchScore, starList, STARS, projectSeason, restSchedule, SEASON, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, reflected, settle, legsOf, slipNeed, sameName, feedKey, findFeed, syncHurt, TRADED, fillHurt, playerFinder, estimateDpm, readDpms, addDpms, dpmFinder } from './stats.js?v=50';
 
 const FAV = 'nba-favs';
 const app = document.getElementById('app');
 const readFavs = () => { try { return [...new Set(JSON.parse(localStorage.getItem(FAV)) || [])].filter((id) => TEAMS[id]); } catch { return []; } };
 const state = { view: 'now', pl: { q: '', team: 'all', sort: 'pts', all: false, more: 50, span: 0, order: 'value' }, favs: readFavs(), open: false, day: null, game: null, conf: null, left: null, right: null };
+const loadedAt = Date.now(); // 這次打開網頁的時間
 let games = [], stats = {}, info = {}, pred = null, sheetRec = null;
 
 const timeOf = (g) => new Date(g.time).toLocaleTimeString('zh-TW', { timeZone: 'Asia/Taipei', hour: '2-digit', minute: '2-digit', hour12: false });
@@ -1370,7 +1371,29 @@ document.addEventListener('visibilitychange', () => {
   opened = today();
   if (follow) { Object.assign(state, { day: opened, game: null }); if (['', '#games'].includes(location.hash)) render(); }
 });
-addEventListener('hashchange', () => { state.open = false; state.logAll = false; render(); scrollTo(0, 0); });
+
+// 從手機桌面圖示打開時沒有網址列和重新整理按鈕，切回來常常還是好幾小時前的比分。
+// 離開畫面超過 5 分鐘再回來就自動重新讀取，並回到剛才看的地方；正在填表單時不動，免得清掉輸入的內容
+const STALE = 5 * 6e4, PLACE = 'nba-place';
+let typing = false;
+const isApp = () => matchMedia('(display-mode: standalone)').matches;
+app.addEventListener('input', (e) => { if (e.target.closest('.bet, .hform, .paste')) typing = true; });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || !isApp() || typing || !info.updated || Date.now() - loadedAt < STALE) return;
+  fetch(location.pathname, { cache: 'no-cache' }).then((res) => { // 先確定連得上，沒有網路時留著舊畫面，比出現錯誤頁好
+    if (!res.ok || typing || document.hidden) return;
+    const { day, game, view, conf, left, right, pl } = state;
+    try { sessionStorage.setItem(PLACE, JSON.stringify({ state: { ...(day === today() ? {} : { day }), game, view, conf, left, right, pl }, y: scrollY })); } catch {}
+    location.reload();
+  }).catch(() => {});
+});
+function restorePlace() { // 只用一次，之後自己重新整理仍然從今天開始
+  let saved = null;
+  try { saved = JSON.parse(sessionStorage.getItem(PLACE)); sessionStorage.removeItem(PLACE); } catch {}
+  if (saved?.state) Object.assign(state, saved.state);
+  return saved?.y || 0;
+}
+addEventListener('hashchange', () => { typing = false; state.open = false; state.logAll = false; render(); scrollTo(0, 0); });
 
 // 首頁瘦身：主檔只含近 14 天已結束的比賽與球員總計，先畫出來；
 // 14 天前以前的比賽（data/archive/）和球員近 10 場明細（data/players-recent.json）
@@ -1429,7 +1452,9 @@ try {
   const synced = syncHurt(hurt, feed(), dayOf(Date.now()));
   const filled = fillHurt(synced.list, players(), games, false); // 舊比賽還沒到，開始缺陣日先不動，等 loadHistory
   if (synced.changed || filled.changed) { hurt = filled.list; try { localStorage.setItem(HURT, JSON.stringify(hurt)); } catch {} }
+  const y = restorePlace();
   render();
+  if (y) scrollTo(0, y);
   loadHistory(); // 背景補齊封存的舊比賽與球員近況，到了再重算排名與預測
   resumeBackup(); // 接回自動存檔，順便把新的比賽結果寫進檔案
 } catch (err) {

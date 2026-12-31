@@ -7,6 +7,7 @@
 | `index.html`、`style.css` | 網頁骨架與外觀 |
 | `app.js` | 畫面、按鈕、球員個人頁、當天精彩、看球推薦、走勢圖、傷兵名單、貼上 Databallr DPM 、模擬投注（假錢）與真錢投注記帳（不代為下注；都只存在瀏覽器，可自動備份成檔案） |
 | `stats.js` | 球隊名稱、代表色、排名、進階戰績與勝率預測（Elo）、剩餘賽程強度、實力走勢、缺陣影響、看球推薦分數、賽前評分表計算 |
+| `data/app/` | 手機桌面圖示和設定（manifest）。放在 `data/` 裡，是因為上線流程只會複製 `data/` 和四個主要檔案；沒有離線快取，免得看到舊比分 |
 | `scripts/update.mjs` | 向 BALLDONTLIE 拿比賽、球員每場數據和傷兵名單（球員和傷兵需要付費方案，停訂時網站仍會更新比分），存成 `data/games.json`（只含近 14 天已結束的比賽與球員總計，首頁先下載這個）；14 天前以前的比賽按月拆到 `data/archive/games-YYYY-MM.json`、球員近 10 場明細拆到 `data/players-recent.json`，前端背景載入合併；每場的球員數據依台灣日期存成 `data/box/日期.json` |
 | `scripts/player-log.mjs` | 把 `data/box/` 依球員重新整理成整季每場紀錄，部署時寫進網站的 `data/log/球隊.json`（不進 GitHub），球員個人頁用 |
 | `scripts/odds.mjs` | 向 The Odds API 拿國際賠率，約一小時一次，只存平均賠率和換算勝率；沒有金鑰就略過 |
