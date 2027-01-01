@@ -1,4 +1,4 @@
-{"updated":"2027-01-01T05:00:53.162Z","season":2026,"injuries":{"updated":"2027-01-01T04:45:34.641Z","list":[
+{"updated":"2027-01-01T05:31:06.393Z","season":2026,"injuries":{"updated":"2027-01-01T05:31:06.393Z","list":[
 {"id":1091477603,"team":"ATL","name":"Henri Veesaar","status":"season","back":"","game":"","part":"nose"},
 {"id":56677806,"team":"ATL","name":"Mouhamed Gueye","status":"out","back":"2027-01-12","game":"","part":"eye"},
 {"id":1057263194,"team":"CHA","name":"Kon Knueppel","status":"out","back":"2027-01-08","game":"","part":"hamstring"},
@@ -94,7 +94,7 @@
 {"id":666626,"team":"UTA","name":"Jaxson Hayes","status":"out","back":"2027-01-03","game":"2027-01-02","part":"knee"},
 {"id":2189,"team":"GSW","name":"Gary Payton II","status":"gtd","back":"2027-01-03","game":"","part":"knee"},
 {"id":1091465658,"team":"LAC","name":"Baba Miller","status":"gtd","back":"2027-01-02","game":"","part":"foot"},
-{"id":666656,"team":"SAC","name":"De'Andre Hunter","status":"out","back":"2027-01-03","game":"","part":"hip"},
+{"id":666656,"team":"SAC","name":"De'Andre Hunter","status":"gtd","back":"2027-01-03","game":"","part":"hip"},
 {"id":1057261935,"team":"PHI","name":"VJ Edgecombe","status":"gtd","back":"2027-01-02","game":"2027-01-02","part":"back"},
 {"id":117,"team":"GSW","name":"Anthony Davis","status":"gtd","back":"2027-01-03","game":"","part":"shin"},
 {"id":56677858,"team":"GSW","name":"Brandin Podziemski","status":"out","back":"2027-01-16","game":"","part":"nose"},
