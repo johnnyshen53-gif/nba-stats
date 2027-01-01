@@ -1,11 +1,10 @@
 // 畫面：讀 data/games.json，依照「目前選了什麼」（state）重畫頁面
-import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, powerTable, withWithout, FEW, watchScore, starList, STARS, projectSeason, firstRound, formList, HOT, restSchedule, SEASON, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, reflected, settle, legsOf, slipNeed, sameName, feedKey, findFeed, syncHurt, TRADED, fillHurt, playerFinder, estimateDpm, readDpms, addDpms, dpmFinder } from './stats.js?v=52';
+import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, powerTable, withWithout, FEW, watchScore, starList, STARS, projectSeason, firstRound, formList, HOT, restSchedule, SEASON, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, reflected, settle, legsOf, slipNeed, sameName, feedKey, findFeed, syncHurt, TRADED, fillHurt, playerFinder, estimateDpm, readDpms, addDpms, dpmFinder } from './stats.js?v=53';
 
 const FAV = 'nba-favs';
 const app = document.getElementById('app');
 const readFavs = () => { try { return [...new Set(JSON.parse(localStorage.getItem(FAV)) || [])].filter((id) => TEAMS[id]); } catch { return []; } };
 const state = { view: 'now', pl: { q: '', team: 'all', sort: 'pts', all: false, more: 50, span: 0, order: 'value' }, favs: readFavs(), open: false, day: null, game: null, conf: null, left: null, right: null };
-const loadedAt = Date.now(); // 這次打開網頁的時間
 let games = [], stats = {}, info = {}, pred = null, sheetRec = null;
 
 const timeOf = (g) => new Date(g.time).toLocaleTimeString('zh-TW', { timeZone: 'Asia/Taipei', hour: '2-digit', minute: '2-digit', hour12: false });
@@ -676,7 +675,7 @@ function detail(g) {
   const c = colorOf(g.home);
   const live = liveOf(g);
   const mid = g.final ? `${g.as} : ${g.hs}` : live ? `${live.as} : ${live.hs}` : g.postponed ? '延期' : timeOf(g);
-  let body = `<p class="note">${g.postponed ? '這場比賽延期，新的時間確定後會自動更新。' : live ? `${liveBadge} ${periodText(live)}。比分在早上 6 點到下午 4 點約每 5 分鐘更新一次，重新整理頁面就能看到最新的。` : '比賽結束後，比分會在下一次更新時出現。'}</p>`;
+  let body = `<p class="note">${g.postponed ? '這場比賽延期，新的時間確定後會自動更新。' : live ? `${liveBadge} ${periodText(live)}。比分在早上 6 點到下午 4 點約每 5 分鐘更新一次，網頁開著就會自動換上最新的。` : '比賽結束後，比分會在下一次更新時出現。'}</p>`;
   if (live && [...live.aq, ...live.hq].some((x) => x != null)) {
     const n = Math.max(live.aq.length, live.hq.length);
     const names = Array.from({ length: n }, (_, i) => i < 4 ? `第${'一二三四'[i]}節` : n === 5 ? '延長' : `延長${i - 3}`);
@@ -841,7 +840,8 @@ function gamesPage() {
   };
   return `<div class="head"><div><h1>${+day.slice(5, 7)} 月 ${+day.slice(8)} 日（${week(day)}）比賽</h1>
       <p>每天早上 6 點到下午 4 點約每 5 分鐘更新一次，晚上 6 點多、9 點多和半夜 12 點多也會更新。時間皆為台灣時間</p>
-      <p class="fresh"><span>資料更新：<b>${info.updated ? `${short(dayOf(info.updated))} ${clock(info.updated)}` : '還沒有'}</b></span><a class="btn" href="${RUN}" target="_blank" rel="noopener" title="會開啟 GitHub，再按 Run workflow；只有站長的帳號可以執行">手動更新（站長用）</a></p></div>
+      <p class="fresh"><span>資料更新：<b>${info.updated ? `${short(dayOf(info.updated))} ${clock(info.updated)}` : '還沒有'}</b></span><a class="btn" href="${RUN}" target="_blank" rel="noopener" title="會開啟 GitHub，再按 Run workflow；只有站長的帳號可以執行">手動更新（站長用）</a></p>
+      <p>網頁開著就好，每 5 分鐘會自動換上新資料，不用重新整理。<b id="hold" hidden>表單填到一半，先不換，免得清掉你填的內容。</b></p></div>
       <div class="days"><button id="prev" data-day="${shift(day, -1)}">前一天</button><input id="date" type="date" aria-label="選擇日期" value="${day}"><button id="next" data-day="${shift(day, 1)}">後一天</button><button id="today" class="${day === today() ? 'on' : ''}" data-day="${today()}">今天</button><button id="latest" class="${day === info.latest ? 'on' : ''}" data-day="${info.latest}">最新結果</button></div></div>
     ${mine()}
     ${watchBox(day)}
@@ -1412,36 +1412,28 @@ app.addEventListener('change', (e) => {
 });
 app.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.open) { state.open = false; render(); document.getElementById('favs').focus(); } });
 let opened = ''; // 目前當作「今天」的日期
-// 分頁開著過夜：隔天切回來時，如果還停在昨天那個「今天」，就換到新的今天；自己選了別天就不動
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden || !opened || opened === today()) return;
+// 分頁開著過夜：如果還停在昨天那個「今天」，就換到新的今天；自己選了別天就不動
+function rollDay() {
+  if (!opened || opened === today()) return false;
   const follow = state.day === opened;
   opened = today();
-  if (follow) { Object.assign(state, { day: opened, game: null }); if (['', '#games'].includes(location.hash)) render(); }
-});
+  if (follow) Object.assign(state, { day: opened, game: null });
+  return follow && page() === 'games';
+}
 
-// 從手機桌面圖示打開時沒有網址列和重新整理按鈕，切回來常常還是好幾小時前的比分。
-// 離開畫面超過 5 分鐘再回來就自動重新讀取，並回到剛才看的地方；正在填表單時不動，免得清掉輸入的內容
-const STALE = 5 * 6e4, PLACE = 'nba-place';
-let typing = false;
-const isApp = () => matchMedia('(display-mode: standalone)').matches;
-app.addEventListener('input', (e) => { if (e.target.closest('.bet, .hform, .paste')) typing = true; });
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden || !isApp() || typing || !info.updated || Date.now() - loadedAt < STALE) return;
-  fetch(location.pathname, { cache: 'no-cache' }).then((res) => { // 先確定連得上，沒有網路時留著舊畫面，比出現錯誤頁好
-    if (!res.ok || typing || document.hidden) return;
-    const { day, game, view, conf, left, right, pl } = state;
-    try { sessionStorage.setItem(PLACE, JSON.stringify({ state: { ...(day === today() ? {} : { day }), game, view, conf, left, right, pl }, y: scrollY })); } catch {}
-    location.reload();
-  }).catch(() => {});
-});
+const PLACE = 'nba-place';
+function reloadPage() { // 網站程式有新版時才真的重新整理，並回到剛才看的地方
+  const { day, game, view, conf, left, right, pl, stat, box, logAll } = state;
+  try { sessionStorage.setItem(PLACE, JSON.stringify({ state: { ...(day === today() ? {} : { day }), game, view, conf, left, right, pl, stat, box, logAll }, y: scrollY })); } catch {}
+  location.reload();
+}
 function restorePlace() { // 只用一次，之後自己重新整理仍然從今天開始
   let saved = null;
   try { saved = JSON.parse(sessionStorage.getItem(PLACE)); sessionStorage.removeItem(PLACE); } catch {}
   if (saved?.state) Object.assign(state, saved.state);
   return saved?.y || 0;
 }
-addEventListener('hashchange', () => { typing = false; state.open = false; state.logAll = false; render(); scrollTo(0, 0); });
+addEventListener('hashchange', () => { state.open = false; state.logAll = false; render(); scrollTo(0, 0); });
 
 // 首頁瘦身：主檔只含近 14 天已結束的比賽與球員總計，先畫出來；
 // 14 天前以前的比賽（data/archive/）和球員近 10 場明細（data/players-recent.json）
@@ -1457,45 +1449,114 @@ function whenWhole(el, run) {
   waiting.add(el);
   loadHistory().then((ok) => { waiting.delete(el); if (el.isConnected) run(ok); else if (ok) refresh(); });
 }
+const getJson = async (path) => { const r = await fetch(path, { cache: 'no-cache' }); if (!r.ok) throw new Error(`${path} ${r.status}`); return r.json(); };
+// 優先讀含即時比分的網站版（部署時產生、不進 repo），沒有就退回 repo 版
+const getMain = () => getJson('data/games-live.json').catch(() => getJson('data/games.json'));
+// 幫一份主檔補上舊比賽和球員近 10 場，回傳整季比賽；任何一個檔案失敗就整份不用
+async function fullGames(main) {
+  const [archived, recent] = await Promise.all([
+    Promise.all((main.archive || []).map((m) => getJson(`data/archive/games-${m}.json`))).then((a) => a.flat()),
+    main.recent ? getJson('data/players-recent.json') : null,
+  ]);
+  const have = new Set(main.games.map((g) => g.id));
+  if (recent?.list) { const r = new Map(recent.list); for (const p of main.players?.list || []) if (r.has(p.id)) p.r = r.get(p.id); }
+  return [...archived.filter((g) => !have.has(g.id)), ...main.games].sort((a, b) => a.time.localeCompare(b.time) || a.id - b.id);
+}
+// 比賽換成新的一份之後，把所有由比賽算出來的東西重算
+function recount() {
+  stats = buildStats(games);
+  pred = buildPredictions(games);
+  sheetRec = sheetRecord(games, pred.rest);
+  future = null;
+  finder = playerFinder(players()); guess = estimateDpm(players(), games);
+  rosterFor = null;
+  const last = games.filter((g) => g.final).at(-1) || games[0];
+  info.latest = last ? dayOf(last.time) : dayOf(Date.now());
+}
 async function fetchHistory() {
   try {
-    const get = async (path) => { const r = await fetch(path, { cache: 'no-cache' }); if (!r.ok) throw new Error(r.status); return r.json(); };
-    const [archived, recent] = await Promise.all([
-      Promise.all((info.archive || []).map((m) => get(`data/archive/games-${m}.json`))).then((a) => a.flat()),
-      info.recent ? get('data/players-recent.json') : null,
-    ]);
-    const have = new Set(games.map((g) => g.id));
-    games = [...archived.filter((g) => !have.has(g.id)), ...games].sort((a, b) => a.time.localeCompare(b.time) || a.id - b.id);
-    if (recent?.list) { const r = new Map(recent.list); for (const p of players()) if (r.has(p.id)) p.r = r.get(p.id); }
-    stats = buildStats(games);
-    pred = buildPredictions(games);
-    sheetRec = sheetRecord(games, pred.rest);
-    future = null;
-    guess = estimateDpm(players(), games);
+    const main = info, all = await fullGames(main);
+    if (main !== info) return whole; // 等待時已經被更新的整季資料取代
+    games = all;
+    recount();
     whole = true;
     // 現在才看得到整季比賽：重算開始缺陣日（以前存錯的也會更正），自動名單也要重做
     const filled = fillHurt(hurt, players(), games);
-    rosterFor = null;
     if (filled.changed) { hurt = filled.list; saveHurt(); } else autoSave(); // 存檔裡的舊投注結果也跟著補齊
     if (!waiting.size) refresh(); // 有操作在等時先不重畫，免得清掉剛輸入的金額
     return true;
   } catch (err) { console.error('舊比賽載入失敗，排名與預測只用近 14 天資料', err); historyFailed = true; refresh(); return false; }
 }
 
+// ---- 網頁開著時自動更新：每 5 分鐘在背景問一次有沒有新資料，有才換上並重畫，不是整頁重新整理 ----
+// 分頁在背後時不問，切回來時如果超過 5 分鐘就馬上問
+const EVERY = 5 * 6e4, QUIET = 4e3;
+const VERSION = +new URL(import.meta.url).searchParams.get('v');
+let checked = Date.now(), checking = false, touched = 0; // touched：最後一次點、捲、打字的時間
+for (const type of ['pointerdown', 'keydown', 'wheel', 'touchmove', 'input']) addEventListener(type, () => { touched = Date.now(); }, { passive: true, capture: true });
+// 重畫會清掉、又還沒存起來的內容：傷兵表單、貼上的文字、投注金額。賠率、評分表、搜尋字重畫後都還在，不算
+const unsaved = () => [...app.querySelectorAll('.hform :is(input, select, textarea), .paste :is(input, textarea), .stake input')].some((el) =>
+  el.tagName === 'SELECT' ? el.selectedIndex !== Math.max(0, [...el.options].findIndex((o) => o.defaultSelected)) : el.type === 'checkbox' ? el.checked !== el.defaultChecked : el.value !== el.defaultValue);
+const busy = () => document.hidden || waiting.size > 0 || Date.now() - touched < QUIET || unsaved();
+// 重新整理會多清掉這些，有的話就先用舊程式，只換資料
+const canReload = () => kind === 'fake' && !state.open && !pasted && !draft && !editing && !dpmMsg && !Object.keys(odds).length && !Object.keys(minLegs).length;
+
+function redraw() { // 重畫，但畫面位置、展開或收合的區塊、表格左右捲到哪、游標都留在原處
+  const name = (d) => d.querySelector('summary')?.textContent.split(/[\d（]/)[0];
+  const open = new Map([...app.querySelectorAll('details')].map((d) => [name(d), d.open]));
+  const slid = [...app.querySelectorAll('.scroll')].map((x) => x.scrollLeft);
+  const at = [...app.querySelectorAll('main [id]')].find((el) => { const r = el.getBoundingClientRect(); return r.height && r.top >= 0 && r.top < innerHeight; }), top = at?.getBoundingClientRect().top;
+  const el = document.activeElement, caret = el?.type === 'search' || el?.type === 'text' ? [el.selectionStart, el.selectionEnd] : null;
+  render();
+  for (const d of app.querySelectorAll('details')) if (open.has(name(d))) d.open = open.get(name(d));
+  const now = [...app.querySelectorAll('.scroll')];
+  if (now.length === slid.length) now.forEach((x, i) => { x.scrollLeft = slid[i]; });
+  const same = at && document.getElementById(at.id);
+  if (same && scrollY > 0) scrollBy({ top: same.getBoundingClientRect().top - top, behavior: 'instant' });
+  if (caret && document.activeElement?.id === el.id) document.activeElement.setSelectionRange(...caret);
+}
+
+// 已經下載過的單場數據和每場紀錄也要換新；失敗就沿用舊的
+async function newDetails() {
+  const days = Object.keys(boxDays).filter((d) => boxDays[d] !== 'wait' && (typeof boxDays[d] === 'string' || d >= shift(today(), -2)));
+  const teams = Object.keys(logs).filter((t) => logs[t] !== 'wait');
+  const load = (keys, path) => Promise.all(keys.map((k) => getJson(path(k)).then((v) => [k, v], () => null))).then((a) => Object.fromEntries(a.filter(Boolean)));
+  const [box, log] = await Promise.all([load(days, (d) => `data/box/${d}.json`), load(teams, (t) => `data/log/${t}.json`)]);
+  return () => { Object.assign(boxDays, box); Object.assign(logs, log); };
+}
+
+async function check() {
+  if (!busy() && rollDay()) redraw();
+  const due = Date.now() - checked >= EVERY, hold = document.getElementById('hold');
+  if (hold) hold.hidden = !(due && unsaved());
+  if (!due || checking || !info.updated || (history && !whole) || busy()) return; // 整季資料還在路上就等它
+  checking = true;
+  try {
+    const html = await fetch(location.pathname, { cache: 'no-cache' }).then((r) => r.ok ? r.text() : '').catch(() => '');
+    if (+html.match(/app\.js\?v=(\d+)/)?.[1] > VERSION && canReload() && !busy()) { reloadPage(); return; }
+    const main = await getMain();
+    if (main.updated > info.updated || (main.updated === info.updated && !whole)) { // 只換更新的，避免拿到較舊的快取
+      const [all, details] = await Promise.all([fullGames(main), newDetails()]);
+      if (busy()) return; // 下載時開始操作了，等停下來再換
+      const done = (a) => a.filter((g) => g.final).length, more = done(all) !== done(games);
+      info = main; games = all; whole = true; historyFailed = false; history = Promise.resolve(true);
+      details();
+      recount();
+      const synced = syncHurt(hurt, feed(), dayOf(Date.now())), filled = fillHurt(synced.list, players(), games);
+      if (synced.changed || filled.changed) { hurt = filled.list; saveHurt(); } else if (more) autoSave(); // 有比賽打完，存檔裡的投注結果跟著補
+      redraw();
+    }
+    checked = Date.now();
+  } catch (err) { console.error('自動更新失敗，一分鐘後再試', err); checked = Date.now() - EVERY + 6e4; } finally { checking = false; }
+}
+setInterval(check, 5e3);
+document.addEventListener('visibilitychange', check);
+
 try {
-  // 優先讀含即時比分的網站版（部署時產生、不進 repo），沒有就退回 repo 版
-  let res = await fetch('data/games-live.json', { cache: 'no-cache' }).catch(() => null);
-  if (!res?.ok) res = await fetch('data/games.json', { cache: 'no-cache' });
-  if (!res.ok) throw new Error(res.status);
-  info = await res.json();
+  info = await getMain();
   games = info.games;
-  stats = buildStats(games);
-  pred = buildPredictions(games);
-  sheetRec = sheetRecord(games, pred.rest);
-  const last = games.filter((g) => g.final).at(-1) || games[0];
-  info.latest = last ? dayOf(last.time) : dayOf(Date.now());
+  recount();
   state.day = opened = today(); // 打開網站先看今天；要看最近打完的，按「最新結果」
-  finder = playerFinder(players()); guess = estimateDpm(players(), games);
   for (const x of Object.values(sheet.games)) if (x.outs && !x.outs.some(complete)) { delete x.outs; delete x.injury; } // 舊版留下的空白列會蓋掉自動分數
   const synced = syncHurt(hurt, feed(), dayOf(Date.now()));
   const filled = fillHurt(synced.list, players(), games, false); // 舊比賽還沒到，開始缺陣日先不動，等 loadHistory
