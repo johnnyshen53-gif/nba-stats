@@ -1,5 +1,5 @@
 // 畫面：讀 data/games.json，依照「目前選了什麼」（state）重畫頁面
-import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, powerTable, withWithout, FEW, watchScore, starList, STARS, projectSeason, firstRound, formList, HOT, restSchedule, SEASON, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, reflected, settle, legsOf, slipNeed, sameName, feedKey, findFeed, syncHurt, TRADED, fillHurt, playerFinder, estimateDpm, readDpms, addDpms, dpmFinder } from './stats.js?v=54';
+import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, powerTable, withWithout, FEW, watchScore, starList, STARS, projectSeason, firstRound, formList, HOT, restSchedule, SEASON, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, reflected, settle, legsOf, slipNeed, sameName, feedKey, findFeed, syncHurt, TRADED, fillHurt, playerFinder, estimateDpm, readDpms, addDpms, dpmFinder, shortNames } from './stats.js?v=57';
 
 const FAV = 'nba-favs';
 const app = document.getElementById('app');
@@ -763,7 +763,10 @@ function boxInner(g) {
 }
 function boxTable(rows, id) { // 欄位順序和 update.mjs 的 LINE 一致
   const names = ['時間', '得分', '籃板', '助攻', '抄截', '阻攻', '失誤', '投籃', '三分', '罰球', '正負值'];
-  const link = (name) => { const p = finder({ name, team: id }); return p ? playerLink(p) : esc(name); };
+  // 全名和短名都放進去，由 style.css 依螢幕寬度決定顯示哪一個，轉橫向時不用重畫；螢幕閱讀器一律念全名
+  const brief = shortNames(rows.map(([name]) => name));
+  const both = (name) => `<span class="full">${esc(name)}</span><span class="brief" aria-hidden="true">${esc(brief.get(name))}</span>`;
+  const link = (name) => { const p = finder({ name, team: id }); return p ? `<a class="team" href="#player/${p.id}" title="${esc(name)}"><b>${both(name)}</b></a>` : both(name); };
   const row = ([name, sec, pts, reb, ast, stl, blk, tov, fgm, fga, m3, a3, ftm, fta, pm]) => `<tr><th scope="row">${link(name)}</th><td>${clockOf(sec)}</td><td><b>${pts}</b></td>
     ${[reb, ast, stl, blk, tov, `${fgm}-${fga}`, `${m3}-${a3}`, `${ftm}-${fta}`].map((v) => `<td>${v}</td>`).join('')}<td>${plusMinus(pm)}</td></tr>`;
   return `<div class="scroll" tabindex="0" role="region" aria-label="${nameOf(id)}球員數據"><table class="pl boxt"><thead><tr><th scope="col">球員</th>${names.map((x) => `<th scope="col">${x}</th>`).join('')}</tr></thead><tbody>${rows.map(row).join('')}</tbody></table></div>
