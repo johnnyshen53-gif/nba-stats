@@ -113,6 +113,9 @@ tbody .team { display: inline-flex; align-items: center; min-height: 43px; }
 .now strong { font-size: 24px; line-height: 1.3; }
 .hero button { margin-left: auto; color: var(--ink); }
 .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.bio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 24px; margin: 0; padding: 18px; }
+.bio dt { color: var(--mute); }
+.bio dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
 .three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .tiles.duo { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
 .refs .vals { margin: 6px 0; }
@@ -221,6 +224,7 @@ tbody .team { display: inline-flex; align-items: center; min-height: 43px; }
   .hero { padding: 18px 16px; }
   .hero h1 { font-size: 30px; }
   .hero button { margin-left: 0; }
+  .bio { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 16px; }
   .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tile { padding: 12px 14px; }
   .tile strong { font-size: 18px; }

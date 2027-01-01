@@ -1205,6 +1205,25 @@ function absenceTable(id) { // 球隊頁：主要輪換球員放在一起比
     <p class="foot gap">「有打減沒打」是正數，代表他上場的比賽球隊贏得比較多。有打或沒打不到 ${FEW} 場會標「僅供參考」。${LINK_ONLY}只列平均上場 15 分鐘以上、至少缺過一場的球員，從他在這隊第一次上場以後算起。</p></section>`;
 }
 
+// ---- 球員基本資料（data/bio.json）：點進個人頁才下載；沒有的項目直接不列 ----
+let bios; // undefined 還沒下載、'wait' 下載中、'fail' 失敗，或 { 球員編號: 資料 }
+async function loadBio() {
+  bios = 'wait';
+  try { bios = (await getJson('data/bio.json')).list; } catch (err) { console.error(err); bios = 'fail'; }
+  if (page() === 'player') refresh();
+}
+const LANDS = { USA: '美國', Canada: '加拿大', France: '法國', Australia: '澳洲', Germany: '德國', Serbia: '塞爾維亞', Spain: '西班牙', Slovenia: '斯洛維尼亞', Greece: '希臘', Nigeria: '奈及利亞', Cameroon: '喀麥隆', Lithuania: '立陶宛', Latvia: '拉脫維亞', Croatia: '克羅埃西亞', Turkey: '土耳其', Türkiye: '土耳其', Turkiye: '土耳其', Italy: '義大利', Japan: '日本', China: '中國', Israel: '以色列', Brazil: '巴西', Argentina: '阿根廷', Bahamas: '巴哈馬', 'Dominican Republic': '多明尼加', 'Puerto Rico': '波多黎各', Jamaica: '牙買加', Haiti: '海地', Mexico: '墨西哥', 'United Kingdom': '英國', England: '英國', Switzerland: '瑞士', Austria: '奧地利', Belgium: '比利時', Netherlands: '荷蘭', Portugal: '葡萄牙', Sweden: '瑞典', Finland: '芬蘭', Denmark: '丹麥', Poland: '波蘭', 'Czech Republic': '捷克', Czechia: '捷克', Ukraine: '烏克蘭', Russia: '俄羅斯', Georgia: '喬治亞', Montenegro: '蒙特內哥羅', 'Bosnia and Herzegovina': '波士尼亞與赫塞哥維納', 'North Macedonia': '北馬其頓', Senegal: '塞內加爾', Mali: '馬利', 'South Sudan': '南蘇丹', Sudan: '蘇丹', DRC: '剛果民主共和國', 'Democratic Republic of the Congo': '剛果民主共和國', Congo: '剛果', Gabon: '加彭', Guinea: '幾內亞', Angola: '安哥拉', Egypt: '埃及', 'New Zealand': '紐西蘭', Philippines: '菲律賓', 'South Korea': '南韓', 'Saint Lucia': '聖露西亞' };
+function bioBox(p) {
+  if (bios === undefined) loadBio();
+  const head = '<section id="bio"><h2>個人資料</h2>';
+  if (bios === 'wait') return `${head}<p class="note">正在讀取個人資料…</p></section>`;
+  if (bios === 'fail') return `${head}<p class="note">個人資料沒有載入成功，請檢查網路。 <button data-bioretry="1">再試一次</button></p></section>`;
+  const b = bios[p.id] || {};
+  const rows = [['身高', b.cm && `${b.cm} 公分`], ['體重', b.kg && `${b.kg} 公斤`], ['背號', b.no && `${b.no} 號`], ['國籍', b.country && (LANDS[b.country] || esc(b.country))],
+    ['學校／先前球隊', b.school && esc(b.school)], ['選秀', b.draft && `${b.draft[0]} 年第 ${b.draft[1]} 輪，第 ${b.draft[2]} 順位`]].filter((r) => r[1]);
+  return rows.length ? `${head}<dl class="card bio">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl></section>` : ''; // 完全沒有資料的人不顯示這一區
+}
+
 function playerPage() {
   const p = players().find((x) => x.id === playerId()), back = '<a class="back" href="#players">回球員數據</a>';
   if (!p) return `${back}<h1>找不到這名球員</h1><p class="note">他本季可能還沒有出賽紀錄。請回球員數據頁搜尋其他人。</p>`;
@@ -1227,6 +1246,7 @@ function playerPage() {
         ${rows.length > 10 ? `<div class="row left"><button id="log-all" data-logall="1">${state.logAll ? '只看最近 10 場' : `看全部 ${rows.length} 場`}</button></div>` : ''}<p class="foot">點比賽可以看那一場的比分和全隊數據。投籃、三分、罰球是「投進-出手」。只計例行賽。</p></section>`;
   };
   return `${back}<div class="hero" style="background:${colorOf(p.team)}"><div><h1>${esc(p.name)}</h1><p><a href="#team/${p.team}">${nameOf(p.team)}</a>${pos ? `　${pos}` : ''}　出賽 ${p.gp} 場${hurtTag(p)}</p></div></div>
+    ${bioBox(p)}
     <section><h2>本季場均</h2><div class="tiles">${['pts', 'reb', 'ast', 'min', 'fg', 'tp', 'ts', 'pm'].map(tile).join('')}</div></section>
     ${body()}`;
 }
@@ -1387,6 +1407,7 @@ function press(b) {
   if (d.box) { state.box = { game: +b.closest('#box').dataset.gameId, team: d.box }; showBox(); document.getElementById(`box-${d.box}`)?.focus({ preventScroll: true }); return; }
   if (d.stat) { state.stat = d.stat; render(); return; }
   if (d.logall) { state.logAll = !state.logAll; render(); return; }
+  if (d.bioretry) { bios = undefined; render(); return; }
   if (d.logretry) { if (historyFailed) { historyFailed = false; loadHistory(); } if (logs[d.logretry] === 'fail') delete logs[d.logretry]; render(); return; }
   if (d.boxretry) { loadBox(d.boxretry); showBox(); return; }
   if (d.game) state.game = +d.game;
@@ -1558,8 +1579,8 @@ async function newDetails() {
   const days = Object.keys(boxDays).filter((d) => boxDays[d] !== 'wait' && (typeof boxDays[d] === 'string' || d >= shift(today(), -2)));
   const teams = Object.keys(logs).filter((t) => logs[t] !== 'wait');
   const load = (keys, path) => Promise.all(keys.map((k) => getJson(path(k)).then((v) => [k, v], () => null))).then((a) => Object.fromEntries(a.filter(Boolean)));
-  const [box, log] = await Promise.all([load(days, (d) => `data/box/${d}.json`), load(teams, (t) => `data/log/${t}.json`)]);
-  return () => { Object.assign(boxDays, box); Object.assign(logs, log); };
+  const [box, log, bio] = await Promise.all([load(days, (d) => `data/box/${d}.json`), load(teams, (t) => `data/log/${t}.json`), bios?.constructor === Object ? getJson('data/bio.json').then((x) => x.list, () => null) : null]);
+  return () => { Object.assign(boxDays, box); Object.assign(logs, log); if (bio) bios = bio; };
 }
 
 async function check() {
