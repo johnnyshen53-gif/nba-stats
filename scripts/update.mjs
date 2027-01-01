@@ -3,6 +3,7 @@
 import { readFile, writeFile, mkdir, rename, readdir, rm } from 'node:fs/promises';
 import { updateOdds, keepPregame } from './odds.mjs';
 import { buildLogs, saveLogs } from './player-log.mjs';
+import { updateBio } from './bio.mjs';
 
 const KEY = process.env.BALLDONTLIE_API_KEY;
 const BASE = process.env.API_BASE || 'https://api.balldontlie.io/v1';
@@ -389,6 +390,8 @@ else await rm(RECENT, { force: true });
 await mkdir(new URL('../_site/data/', import.meta.url), { recursive: true });
 await writeFile(new URL('../_site/data/games-live.json', import.meta.url),
   JSON.stringify({ updated: now.toISOString(), season, injuries, odds, players: slimPlayers, archive: months, recent: recentList.length > 0, games: list.filter((g) => !isArchived(g)) }).replaceAll('{"id"', '\n{"id"') + '\n');
+// 球員個人頁的基本資料。放在比分都存好之後，失敗也不影響比分
+if (rawInjuries && players) await updateBio(players.list.map((p) => p.id), { ask, file: new URL('../data/bio.json', import.meta.url), day: dayTW(now.toISOString()) });
 // 球員個人頁的整季每場紀錄，只進部署網站
 if (players) {
   if (!boxes.size) await readBoxes(); // 傷兵暫時拿不到時，前面沒有讀過單場檔
