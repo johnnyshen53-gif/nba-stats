@@ -31,7 +31,7 @@ async function setup(t, api) {
   const file = join(dir, 'data/games.json');
   const load = async () => JSON.parse(await readFile(file, 'utf8'));
   return {
-    asked, load, save: (d) => writeFile(file, JSON.stringify(d)),
+    dir, asked, load, save: (d) => writeFile(file, JSON.stringify(d)),
     update: () => run(process.execPath, [join(dir, 'scripts/update.mjs')], { env: { ...process.env, ODDS_API_KEY: '', BALLDONTLIE_API_KEY: 'x', WAIT_MS: '0', API_BASE: `http://127.0.0.1:${server.address().port}`, NO_PROXY: '127.0.0.1' } }),
     pm: async () => Object.fromEntries((await load()).players.list.map((p) => [p.id, p.pm])),
   };
@@ -87,4 +87,28 @@ test('開賽前最後一次賠率會記在比賽上，之後更新也不會消�
   await s.save({ ...again, odds: undefined });
   await s.update();
   assert.deepEqual((await s.load()).games.find((g) => g.id === 2).o, { ...last, at });
+});
+
+test('進行中的球員數據只進部署網站，不進 repo、不算進累計；打完才改用正式數據', async (t) => {
+  const api = season(), s = await setup(t, api), site = async () => JSON.parse(await readFile(join(s.dir, '_site/data/games-live.json'), 'utf8'));
+  const now = { ...game(3, 0.05, 'AAA', 'BBB', 30, 28), status_state: 'in_progress', period: 2 };
+  api.games.push(now);
+  api.stats.push(line(3, 7, 'AAA', 30, 2), line(3, 8, 'BBB', 28, -2));
+  await s.update();
+  const repo = await readFile(join(s.dir, 'data/games.json'), 'utf8');
+  assert.equal((await site()).games.find((g) => g.id === 3).lb.AAA[0][2], 30);
+  assert.ok(!repo.includes('"lb"') && !repo.includes('"live"'));
+  assert.deepEqual(await s.pm(), { 7: 3, 8: -3 });
+  api.stats[4] = line(3, 7, 'AAA', 33, 5);
+  await s.update(); // 比賽中數據變了，repo 檔案也不能跟著變，才不會每 5 分鐘多一筆提交
+  assert.equal(await readFile(join(s.dir, 'data/games.json'), 'utf8'), repo);
+  await assert.rejects(readFile(join(s.dir, `data/box/${new Date(Date.parse(now.datetime) + 8 * 36e5).toISOString().slice(0, 10)}.json`)));
+  Object.assign(now, { status_state: 'final', visitor_team_score: 35 }); // 剛打完，球員得分還沒追上比分
+  await s.update();
+  assert.equal((await site()).games.find((g) => g.id === 3).lb.AAA[0][2], 33);
+  assert.deepEqual(await s.pm(), { 7: 3, 8: -3 });
+  api.stats[4] = line(3, 7, 'AAA', 35, 7); api.stats[5] = line(3, 8, 'BBB', 28, -7);
+  await s.update();
+  assert.equal((await site()).games.find((g) => g.id === 3).lb, undefined);
+  assert.deepEqual(await s.pm(), { 7: 10, 8: -10 });
 });
