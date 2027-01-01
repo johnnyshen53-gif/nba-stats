@@ -1,4 +1,4 @@
-{"updated":"2027-01-01T02:00:48.733Z","season":2026,"injuries":{"updated":"2027-01-01T01:31:06.982Z","list":[
+{"updated":"2027-01-01T03:00:52.152Z","season":2026,"injuries":{"updated":"2027-01-01T01:31:06.982Z","list":[
 {"id":1091477603,"team":"ATL","name":"Henri Veesaar","status":"season","back":"","game":"","part":"nose"},
 {"id":56677806,"team":"ATL","name":"Mouhamed Gueye","status":"out","back":"2027-01-12","game":"","part":"eye"},
 {"id":1057263194,"team":"CHA","name":"Kon Knueppel","status":"out","back":"2027-01-08","game":"","part":"hamstring"},
@@ -131,7 +131,7 @@
 {"id":1057260888,"team":"UTA","name":"Airious Bailey","status":"out","back":"2027-01-03","game":"2027-01-02","part":"hip"},
 {"id":334,"team":"PHX","name":"Dejounte Murray","status":"out","back":"2027-01-03","game":"2027-01-01","part":"illness"},
 {"id":399,"team":"BOS","name":"Mitchell Robinson","status":"gtd","back":"2027-01-02","game":"2027-01-02","part":"rest"},
-{"id":434,"team":"BOS","name":"Jayson Tatum","status":"gtd","back":"2027-01-02","game":"2027-01-02","part":"rest"}]},"odds":{"updated":"2027-01-01T02:01:25.401Z","left":497,"list":{"21718403":{"a":1.19,"h":4.82,"p":0.199,"n":25},"21718404":{"a":2.12,"h":1.74,"p":0.549,"n":25},"21718406":{"a":1.83,"h":2,"p":0.479,"n":25},"21718411":{"a":7.58,"h":1.08,"p":0.874,"n":20},"21718412":{"a":1.32,"h":3.27,"p":0.288,"n":18}}},"players":{"v":2,"list":[
+{"id":434,"team":"BOS","name":"Jayson Tatum","status":"gtd","back":"2027-01-02","game":"2027-01-02","part":"rest"}]},"odds":{"updated":"2027-01-01T03:01:31.634Z","left":496,"list":{"21718403":{"a":1.19,"h":4.82,"p":0.199,"n":25},"21718404":{"a":2.12,"h":1.74,"p":0.549,"n":25},"21718406":{"a":1.83,"h":2,"p":0.479,"n":25},"21718410":{"a":1.16,"h":5.01,"p":0.189,"n":17},"21718411":{"a":7.26,"h":1.09,"p":0.869,"n":21},"21718412":{"a":1.31,"h":3.32,"p":0.284,"n":20}}},"players":{"v":2,"list":[
 {"id":56677826,"name":"Ausar Thompson","team":"DET","pos":"G-F","gp":32,"tg":32,"last":"2026-12-31","min":944.77,"fgm":148,"fga":280,"m3":1,"a3":8,"ftm":63,"fta":87,"orb":79,"reb":269,"ast":185,"stl":49,"blk":38,"tov":68,"pts":360,"pm":53},
 {"id":101,"name":"John Collins","team":"DET","pos":"F-C","gp":31,"tg":31,"last":"2026-12-27","min":783.19,"fgm":139,"fga":279,"m3":52,"a3":118,"ftm":48,"fta":67,"orb":41,"reb":165,"ast":31,"stl":19,"blk":27,"tov":47,"pts":378,"pm":-26},
 {"id":38017694,"name":"Jalen Duren","team":"DET","pos":"C","gp":4,"tg":4,"last":"2026-12-31","min":71.65,"fgm":16,"fga":32,"m3":2,"a3":3,"ftm":15,"fta":20,"orb":11,"reb":32,"ast":8,"stl":3,"blk":4,"tov":5,"pts":49,"pm":19},
