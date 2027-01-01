@@ -505,3 +505,17 @@ export function estimateDpm(players, games) {
   }
   return out;
 }
+
+// 手機版球員數據表用的短名：只留「名」。同一份名單有人同名，就加上姓的開頭字母，加到分得出來為止；只有單名的照原樣。
+// 想改成顯示姓，改 first 和 rest 這兩行就好
+export function shortNames(names) {
+  const all = [...new Set(names)];
+  const first = (name) => name.trim().split(/\s+/)[0];
+  const rest = (name) => name.trim().split(/\s+/).slice(1).join(' ');
+  return new Map(all.map((name) => {
+    const same = all.filter((x) => x !== name && first(x) === first(name)), last = rest(name);
+    if (!same.length || !last) return [name, first(name)];
+    for (let n = 1; n < last.split(' ')[0].length; n++) if (same.every((x) => rest(x).slice(0, n) !== last.slice(0, n))) return [name, `${first(name)} ${last.slice(0, n)}.`];
+    return [name, name];
+  }));
+}

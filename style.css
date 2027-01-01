@@ -292,6 +292,12 @@ tbody .team { display: inline-flex; align-items: center; min-height: 43px; }
 .boxt td:last-child, .boxt th:last-child { padding-right: 24px; }
 .boxt tbody th { font-size: 14px; }
 @media (max-width: 600px) { .boxhead, .boxmsg { padding-left: 16px; padding-right: 16px; } .boxt th:first-child { padding-left: 16px; max-width: 132px; } }
+.boxt .brief { display: none; }
+/* 手機只顯示名；全名留著但看不見，讓螢幕閱讀器念得到 */
+@media (max-width: 600px) {
+  .boxt .brief { display: inline; }
+  .boxt .full { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
 .dpmout { margin: 8px 0; padding: 12px 16px; border-radius: 6px; background: var(--soft); }
 .dpmout p { margin: 4px 0; }
 

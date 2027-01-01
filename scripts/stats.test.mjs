@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { settle, buildPredictions, powerTable, withWithout, watchScore, starList, buildStats, projectSeason, seriesWin, firstRound, formList, IDS } from '../stats.js';
+import { settle, buildPredictions, powerTable, withWithout, watchScore, starList, buildStats, projectSeason, seriesWin, firstRound, formList, shortNames, IDS } from '../stats.js';
 
 const completed = { id: 101, home: 'BOS', away: 'NYK', hs: 112, as: 105, final: true };
 const pending = { id: 102, home: 'BOS', away: 'NYK', final: false };
@@ -124,4 +124,12 @@ test('近期爆發榜：平常不含最近 5 場；只是多打幾分鐘不算�
   assert.equal(out[1].more, 12);
   assert.equal(out[0].base.pts / out[0].base.gp, 15);
   assert.equal(out[0].rest, 22);
+});
+
+test('手機版短名：只留名；同名加姓的字母到分得出來；縮寫名、單名照常', () => {
+  const out = (...names) => [...shortNames(names).values()];
+  assert.deepEqual(out('LeBron James', 'P.J. Washington', "De'Aaron Fox", 'Karl-Anthony Towns', 'Nene'), ['LeBron', 'P.J.', "De'Aaron", 'Karl-Anthony', 'Nene']);
+  assert.deepEqual(out('Anthony Davis', 'Anthony Gill', 'Trae Young'), ['Anthony D.', 'Anthony G.', 'Trae']);
+  assert.deepEqual(out('Jalen Williams', 'Jalen Wilson'), ['Jalen Will.', 'Jalen Wils.']);
+  assert.deepEqual(out('Gary Payton', 'Gary Payton II'), ['Gary Payton', 'Gary Payton II']);
 });
