@@ -4,7 +4,7 @@ import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPr
 const FAV = 'nba-favs';
 const app = document.getElementById('app');
 const readFavs = () => { try { return [...new Set(JSON.parse(localStorage.getItem(FAV)) || [])].filter((id) => TEAMS[id]); } catch { return []; } };
-const state = { view: 'now', folds: {}, pl: { q: '', team: 'all', sort: 'pts', all: false, more: 50, span: 0, order: 'value' }, favs: readFavs(), open: false, day: null, game: null, conf: null, left: null, right: null };
+const state = { view: 'now', folds: {}, sorts: {}, pl: { q: '', team: 'all', sort: 'pts', all: false, more: 50, span: 0, order: 'value' }, favs: readFavs(), open: false, day: null, game: null, conf: null, left: null, right: null };
 let games = [], stats = {}, info = {}, pred = null, sheetRec = null;
 
 const timeOf = (g) => new Date(g.time).toLocaleTimeString('zh-TW', { timeZone: 'Asia/Taipei', hour: '2-digit', minute: '2-digit', hour12: false });
@@ -899,6 +899,20 @@ function playoffPage() {
     <p class="foot">這張表和上面不同：先把剩下的例行賽打完、排出最後名次，再打附加賽和季後賽，整個過程模擬 3000 次，數每一隊走到哪一步。「進季後賽」和「賽季末預估」是同一個數字。只看比分和主客場推算的實力，不知道之後的傷兵、交易，也沒有用過去的季後賽檢驗過準度，只供看球參考。</p>`;
 }
 
+// 點欄位名稱排序。cols：[代號, 欄位名稱, 取出數字的方法, 第一次點的標題, 再點一次的標題]，沒有後三項的欄位不能排
+// state.sorts 記住每張表選了哪一欄、有沒有反過來，所以自動更新重畫後不會跳回預設；沒選過就用 first 那一欄
+// 第一次點是數字大的在前；數字越小越好的欄位（例如排名）就取負數。一樣的話照原本順序
+function sortBy(table, cols, rows, first) {
+  const s = state.sorts[table] || { key: first }, [, , val, down, up] = cols.find(([k]) => k === s.key), way = s.flip ? -1 : 1;
+  const head = cols.map(([k, name, can]) => {
+    const on = k === s.key, big = (k === 'rank') === !!s.flip; // big：畫面上的數字由大到小
+    return `<th scope="col"${on ? ` aria-sort="${big ? 'descending' : 'ascending'}"` : ''}>${can ? `<button id="s-${table}-${k}" class="sortby" data-table="${table}" data-sortby="${k}" data-first="${first}">${name}<span aria-hidden="true">${on ? (big ? '▼' : '▲') : '↕'}</span></button>` : name}</th>`;
+  }).join('');
+  return { head, title: s.flip ? up : down, rows: [...rows].sort((a, b) => way * (val(b) - val(a))) };
+}
+const highLow = (name) => [`依${name}，由高到低`, `依${name}，由低到高`], manyFew = (name) => [`依${name}，由多到少`, `依${name}，由少到多`];
+const RECORD = ['record', '目前戰績', (t) => stats[t.id].pct, '依目前勝率，由高到低', '依目前勝率，由低到高'];
+
 // 剩餘賽程強度：30 隊放在一起比，由難到輕鬆
 const HARD = 0.01; // 對手平均勝率和五成差不到 1 個百分點，當作中等
 const levelOf = (sos) => sos >= 0.5 + HARD ? '偏難' : sos <= 0.5 - HARD ? '偏輕鬆' : '中等';
@@ -907,9 +921,12 @@ function sosTable() {
   const all = restSchedule(games, stats, pred.rest), rows = all.filter((t) => t.left), short82 = all.filter((t) => t.missing > 0);
   if (!rows.length) return '<p class="note">例行賽已經全部打完，沒有剩下的比賽。</p>';
   const top = (name, list) => `<div class="card tile"><span>${name}</span><strong>${list.map((t) => nameOf(t.id)).join('、')}</strong><small>對手平均勝率 ${list.map((t) => pct(t.sos)).join('、')}</small></div>`;
+  const table = sortBy('sos', [['team', '球隊'], ['sos', '對手平均勝率', (t) => t.sos, '由難到輕鬆', '由輕鬆到難'], ['level', '難度'], ['left', '剩餘場數', (t) => t.left, ...manyFew('剩餘場數')],
+    ['strong', '對五成以上球隊', (t) => t.strong, ...manyFew('對五成以上球隊的場數')], ['home', '主場', (t) => t.home, ...manyFew('剩餘主場')], ['away', '客場', (t) => t.away, ...manyFew('剩餘客場')],
+    ['b2b', '連兩天的第二場', (t) => t.b2b, ...manyFew('連兩天的第二場')], RECORD], rows, 'sos');
   return `<section><h2>誰的比賽比較難</h2><div class="tiles duo">${top('剩下的賽程最難', rows.slice(0, 3))}${top('剩下的賽程最輕鬆', rows.slice(-3).reverse())}</div></section>
-    <section><h2>30 隊比較，由難到輕鬆</h2><div class="card scroll"><table class="wide fix"><thead><tr>${['球隊', '對手平均勝率', '難度', '剩餘場數', '對五成以上球隊', '主場', '客場', '連兩天的第二場', '目前戰績'].map((x) => `<th scope="col">${x}</th>`).join('')}</tr></thead><tbody>
-    ${rows.map((t, i) => `<tr class="${isFav(t.id) ? 'hl' : ''}"><th scope="row"><span class="rank">${i + 1}</span>${teamLink(t.id)}</th><td><b>${pct(t.sos)}</b></td><td class="${{ 偏難: 'neg', 偏輕鬆: 'pos' }[levelOf(t.sos)] || ''}">${levelOf(t.sos)}</td><td>${t.left}</td><td>${t.strong} 場</td><td>${t.home}</td><td>${t.away}</td><td>${t.b2b} 場</td><td>${stats[t.id].w} 勝 ${stats[t.id].l} 敗</td></tr>`).join('')}</tbody></table></div></section>
+    <section><h2>30 隊比較，${table.title}</h2><p class="hint sorttip">點有箭頭的欄位名稱，就依那一欄排名；再點一次反過來。</p><div class="card scroll"><table class="wide fix"><thead><tr>${table.head}</tr></thead><tbody>
+    ${table.rows.map((t, i) => `<tr class="${isFav(t.id) ? 'hl' : ''}"><th scope="row"><span class="rank">${i + 1}</span>${teamLink(t.id)}</th><td><b>${pct(t.sos)}</b></td><td class="${{ 偏難: 'neg', 偏輕鬆: 'pos' }[levelOf(t.sos)] || ''}">${levelOf(t.sos)}</td><td>${t.left}</td><td>${t.strong} 場</td><td>${t.home}</td><td>${t.away}</td><td>${t.b2b} 場</td><td>${stats[t.id].w} 勝 ${stats[t.id].l} 敗</td></tr>`).join('')}</tbody></table></div></section>
     ${short82.length ? `<p class="note">${short82.map((t) => `${nameOf(t.id)}少 ${t.missing} 場`).join('、')}：有比賽還沒排定日期，這裡先不算，排定後會自動加進來。</p>` : ''}
     <p class="foot">對手平均勝率是把剩下每一場對手的目前勝率加起來平均，同一隊還要打兩次就算兩次。${pct(0.5 + HARD)} 以上標偏難，${pct(0.5 - HARD)} 以下標偏輕鬆。排名只看對手強弱；主客場和連兩天出賽也會影響難度，列在旁邊一起參考。只算例行賽，每隊共 ${SEASON} 場。對手之後的傷兵和交易看不出來。</p>`;
 }
@@ -938,9 +955,11 @@ function powerPage() { // 30 隊放在一起，最近 10 場進步最多的排�
   const rows = powerTable(pred.track), lo = Math.min(...rows.map((t) => t.low)), hi = Math.max(...rows.map((t) => t.high));
   const top = (name, list) => `<div class="card tile"><span>${name}</span><strong>${list.map((t) => nameOf(t.id)).join('、')}</strong><small>最近 10 場 ${list.map((t) => points(t.change)).join('、')} 分</small></div>`;
   const spark = (t) => `<svg class="spark" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><line x1="0" x2="100" y1="${(hi - 1500) / (hi - lo) * 100}" y2="${(hi - 1500) / (hi - lo) * 100}"/><polyline points="${t.all.map((r, i) => `${(i / Math.max(1, t.n) * 100).toFixed(1)},${((hi - r) / (hi - lo) * 100).toFixed(1)}`).join(' ')}"/></svg>`;
+  const table = sortBy('power', [['team', '球隊'], ['change', '最近 10 場變化', (t) => t.change, '由進步最多到退步最多', '由退步最多到進步最多'], ['line', '開季到現在'], ['now', '目前實力分', (t) => t.now, ...highLow('目前實力分')],
+    ['rank', '實力排名', (t) => -t.rank, '依實力排名，由第 1 名開始', '依實力排名，由最後一名開始'], ['high', '本季最高', (t) => t.high, ...highLow('本季最高分')], ['low', '本季最低', (t) => t.low, ...highLow('本季最低分')], RECORD], rows, 'change');
   return `<section><h2>誰正在變強</h2><div class="tiles duo">${top('最近變強最多', rows.slice(0, 3))}${top('最近變弱最多', rows.slice(-3).reverse())}</div></section>
-    <section><h2>30 隊比較，由進步最多到退步最多</h2><div class="card scroll"><table class="wide fix"><thead><tr>${['球隊', '最近 10 場變化', '開季到現在', '目前實力分', '實力排名', '本季最高', '本季最低', '目前戰績'].map((x) => `<th scope="col">${x}</th>`).join('')}</tr></thead><tbody>
-    ${rows.map((t, i) => `<tr class="${isFav(t.id) ? 'hl' : ''}"><th scope="row"><span class="rank">${i + 1}</span>${teamLink(t.id)}</th><td><b>${points(t.change)}</b></td><td>${spark(t)}</td><td>${Math.round(t.now)}</td><td>第 ${t.rank}</td><td>${Math.round(t.high)}</td><td>${Math.round(t.low)}</td><td>${stats[t.id].w} 勝 ${stats[t.id].l} 敗</td></tr>`).join('')}</tbody></table></div></section>
+    <section><h2>30 隊比較，${table.title}</h2><p class="hint sorttip">點有箭頭的欄位名稱，就依那一欄排名；再點一次反過來。</p><div class="card scroll"><table class="wide fix"><thead><tr>${table.head}</tr></thead><tbody>
+    ${table.rows.map((t, i) => `<tr class="${isFav(t.id) ? 'hl' : ''}"><th scope="row"><span class="rank">${i + 1}</span>${teamLink(t.id)}</th><td><b>${points(t.change)}</b></td><td>${spark(t)}</td><td>${Math.round(t.now)}</td><td>第 ${t.rank}</td><td>${Math.round(t.high)}</td><td>${Math.round(t.low)}</td><td>${stats[t.id].w} 勝 ${stats[t.id].l} 敗</td></tr>`).join('')}</tbody></table></div></section>
     <p class="foot">${POWER_NOTE}小圖的橫線是聯盟平均 1500 分，30 隊用同一個比例，可以直接比較。</p>`;
 }
 function powerBox(id) { // 球隊頁
@@ -1326,6 +1345,12 @@ function press(b) {
     return;
   }
   if (d.plsort) { Object.assign(state.pl, { sort: d.plsort, more: 50 }); render(); return; }
+  if (d.sortby) { // 點同一欄就反過來，點別欄就換欄；用 redraw 才不會讓手機上左右滑的位置跳掉
+    const s = state.sorts[d.table] || { key: d.first };
+    state.sorts[d.table] = { key: d.sortby, flip: s.key === d.sortby && !s.flip };
+    redraw(b);
+    return;
+  }
   if (d.view) { state.view = d.view; if ((['sos', 'power', 'po'].includes(d.view)) && historyFailed) { historyFailed = false; loadHistory(); } render(); return; }
   if (d.pltab) { state.pl.tab = d.pltab; if (historyFailed) { historyFailed = false; loadHistory(); } render(); return; }
   if (d.plmore) { state.pl.more += 50; render(); return; }
@@ -1434,8 +1459,8 @@ function rollDay() {
 
 const PLACE = 'nba-place';
 function reloadPage() { // 網站程式有新版時才真的重新整理，並回到剛才看的地方
-  const { day, game, view, conf, left, right, pl, stat, box, logAll, folds } = state;
-  try { sessionStorage.setItem(PLACE, JSON.stringify({ state: { ...(day === today() ? {} : { day }), game, view, conf, left, right, pl, stat, box, logAll, folds }, y: scrollY })); } catch {}
+  const { day, game, view, conf, left, right, pl, stat, box, logAll, folds, sorts } = state;
+  try { sessionStorage.setItem(PLACE, JSON.stringify({ state: { ...(day === today() ? {} : { day }), game, view, conf, left, right, pl, stat, box, logAll, folds, sorts }, y: scrollY })); } catch {}
   location.reload();
 }
 function restorePlace() { // 只用一次，之後自己重新整理仍然從今天開始
@@ -1512,18 +1537,19 @@ const busy = () => document.hidden || waiting.size > 0 || Date.now() - touched <
 // 重新整理會多清掉這些，有的話就先用舊程式，只換資料
 const canReload = () => kind === 'fake' && !state.open && !pasted && !draft && !editing && !dpmMsg && !Object.keys(odds).length && !Object.keys(minLegs).length;
 
-function redraw() { // 重畫，但畫面位置、展開或收合的區塊、表格左右捲到哪、游標都留在原處
+function redraw(keep) { // keep：指定哪個元素不能移位，沒給就用畫面最上面那個。重畫，但畫面位置、展開或收合的區塊、表格左右捲到哪、游標都留在原處
   const name = (d) => d.querySelector('summary')?.textContent.split(/[\d（]/)[0];
   const open = new Map([...app.querySelectorAll('details')].map((d) => [name(d), d.open]));
   const slid = [...app.querySelectorAll('.scroll')].map((x) => x.scrollLeft);
-  const at = [...app.querySelectorAll('main [id]')].find((el) => { const r = el.getBoundingClientRect(); return r.height && r.top >= 0 && r.top < innerHeight; }), top = at?.getBoundingClientRect().top;
+  const at = keep || [...app.querySelectorAll('main [id]')].find((el) => { const r = el.getBoundingClientRect(); return r.height && r.top >= 0 && r.top < innerHeight; }), top = at?.getBoundingClientRect().top;
   const el = document.activeElement, caret = el?.type === 'search' || el?.type === 'text' ? [el.selectionStart, el.selectionEnd] : null;
   render();
   for (const d of app.querySelectorAll('details')) if (open.has(name(d))) d.open = open.get(name(d));
+  markWide(); // 「左右滑動」的提示先補回來，下面算位置才會準
   const now = [...app.querySelectorAll('.scroll')];
   if (now.length === slid.length) now.forEach((x, i) => { x.scrollLeft = slid[i]; });
   const same = at && document.getElementById(at.id);
-  if (same && scrollY > 0) scrollBy({ top: same.getBoundingClientRect().top - top, behavior: 'instant' });
+  if (same && (keep || scrollY > 0)) scrollBy({ top: same.getBoundingClientRect().top - top, behavior: 'instant' });
   if (caret && document.activeElement?.id === el.id) document.activeElement.setSelectionRange(...caret);
 }
 

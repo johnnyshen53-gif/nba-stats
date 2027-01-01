@@ -304,6 +304,11 @@ tbody .team { display: inline-flex; align-items: center; min-height: 43px; }
 /* 表格太寬時的提示；球隊頁左右滑時隊名固定 */
 .scroll.more::before { content: '← 左右滑動看更多欄位 →'; position: sticky; left: 0; display: block; width: fit-content; padding: 8px 16px; color: var(--mute); font-size: 14px; }
 .fix th:first-child { position: sticky; left: 0; z-index: 1; background: inherit; }
+.sortby { min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; white-space: nowrap; }
+.sortby span { display: inline-block; width: 16px; margin-right: -4px; text-align: right; font-size: 12px; }
+.sorttip { margin-bottom: 10px; }
+.sortby:hover { text-decoration: underline; }
+[aria-sort] .sortby { color: var(--blue); font-weight: 700; }
 .fix tbody tr { background: #fff; }
 .fix tbody tr.hl { background: #FFE9B0; }
 .fix thead tr { background: var(--soft); }
