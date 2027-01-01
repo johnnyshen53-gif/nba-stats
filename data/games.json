@@ -1,4 +1,4 @@
-{"updated":"2027-01-01T01:31:06.982Z","season":2026,"injuries":{"updated":"2027-01-01T01:31:06.982Z","list":[
+{"updated":"2027-01-01T02:00:48.733Z","season":2026,"injuries":{"updated":"2027-01-01T01:31:06.982Z","list":[
 {"id":1091477603,"team":"ATL","name":"Henri Veesaar","status":"season","back":"","game":"","part":"nose"},
 {"id":56677806,"team":"ATL","name":"Mouhamed Gueye","status":"out","back":"2027-01-12","game":"","part":"eye"},
 {"id":1057263194,"team":"CHA","name":"Kon Knueppel","status":"out","back":"2027-01-08","game":"","part":"hamstring"},
@@ -131,7 +131,7 @@
 {"id":1057260888,"team":"UTA","name":"Airious Bailey","status":"out","back":"2027-01-03","game":"2027-01-02","part":"hip"},
 {"id":334,"team":"PHX","name":"Dejounte Murray","status":"out","back":"2027-01-03","game":"2027-01-01","part":"illness"},
 {"id":399,"team":"BOS","name":"Mitchell Robinson","status":"gtd","back":"2027-01-02","game":"2027-01-02","part":"rest"},
-{"id":434,"team":"BOS","name":"Jayson Tatum","status":"gtd","back":"2027-01-02","game":"2027-01-02","part":"rest"}]},"odds":{"updated":"2027-01-01T01:01:32.696Z","left":498,"list":{"21718402":{"a":1.49,"h":2.68,"p":0.357,"n":24},"21718403":{"a":1.19,"h":4.82,"p":0.199,"n":25},"21718404":{"a":2.12,"h":1.74,"p":0.549,"n":25},"21718406":{"a":1.83,"h":2,"p":0.479,"n":25},"21718411":{"a":7.65,"h":1.07,"p":0.875,"n":11},"21718412":{"a":1.34,"h":3.18,"p":0.296,"n":11}}},"players":{"v":2,"list":[
+{"id":434,"team":"BOS","name":"Jayson Tatum","status":"gtd","back":"2027-01-02","game":"2027-01-02","part":"rest"}]},"odds":{"updated":"2027-01-01T02:01:25.401Z","left":497,"list":{"21718403":{"a":1.19,"h":4.82,"p":0.199,"n":25},"21718404":{"a":2.12,"h":1.74,"p":0.549,"n":25},"21718406":{"a":1.83,"h":2,"p":0.479,"n":25},"21718411":{"a":7.58,"h":1.08,"p":0.874,"n":20},"21718412":{"a":1.32,"h":3.27,"p":0.288,"n":18}}},"players":{"v":2,"list":[
 {"id":56677826,"name":"Ausar Thompson","team":"DET","pos":"G-F","gp":32,"tg":32,"last":"2026-12-31","min":944.77,"fgm":148,"fga":280,"m3":1,"a3":8,"ftm":63,"fta":87,"orb":79,"reb":269,"ast":185,"stl":49,"blk":38,"tov":68,"pts":360,"pm":53},
 {"id":101,"name":"John Collins","team":"DET","pos":"F-C","gp":31,"tg":31,"last":"2026-12-27","min":783.19,"fgm":139,"fga":279,"m3":52,"a3":118,"ftm":48,"fta":67,"orb":41,"reb":165,"ast":31,"stl":19,"blk":27,"tov":47,"pts":378,"pm":-26},
 {"id":38017694,"name":"Jalen Duren","team":"DET","pos":"C","gp":4,"tg":4,"last":"2026-12-31","min":71.65,"fgm":16,"fga":32,"m3":2,"a3":3,"ftm":15,"fta":20,"orb":11,"reb":32,"ast":8,"stl":3,"blk":4,"tov":5,"pts":49,"pm":19},
@@ -639,7 +639,6 @@
 {"id":131,"name":"Donte DiVincenzo","team":"MIN","pos":"G","gp":3,"tg":3,"last":"2027-01-01","min":68.95,"fgm":8,"fga":25,"m3":7,"a3":23,"ftm":1,"fta":4,"orb":1,"reb":6,"ast":10,"stl":4,"blk":2,"tov":7,"pts":24,"pm":-4},
 {"id":1094642691,"name":"Rafael Castro","team":"ATL","pos":"C","gp":1,"tg":1,"last":"2026-12-28","min":4.23,"fgm":1,"fga":1,"m3":0,"a3":0,"ftm":1,"fta":2,"orb":1,"reb":1,"ast":0,"stl":0,"blk":0,"tov":0,"pts":3,"pm":-2},
 {"id":1058921044,"name":"Sean Pedulla","team":"SAC","pos":"G","gp":1,"tg":1,"last":"2027-01-01","min":3.63,"pm":-1,"fgm":1,"fga":3,"m3":0,"a3":1,"ftm":0,"fta":0,"orb":0,"reb":0,"ast":0,"stl":0,"blk":0,"tov":0,"pts":2}]},"archive":["2026-10","2026-11","2026-12"],"recent":true,"games":[
-{"id":21718293,"time":"2026-12-18T02:00:00.000Z","final":true,"postponed":false,"counts":true,"away":"ATL","home":"DEN","as":122,"hs":115,"aq":[22,34,35,31],"hq":[36,30,25,24],"ab":[43,98,14,28,18,33,14],"hb":[43,90,11,21,8,35,18]},
 {"id":21718294,"time":"2026-12-19T00:00:00.000Z","final":true,"postponed":false,"counts":true,"away":"OKC","home":"CHA","as":109,"hs":121,"aq":[31,26,29,23],"hq":[25,33,38,25],"ab":[42,88,12,17,12,18,8],"hb":[44,82,23,13,14,30,16]},
 {"id":21718296,"time":"2026-12-19T00:00:00.000Z","final":true,"postponed":false,"counts":true,"away":"NYK","home":"WAS","as":105,"hs":108,"aq":[26,26,23,30],"hq":[35,21,29,23],"ab":[36,82,15,24,11,33,16],"hb":[33,81,16,30,9,31,11]},
 {"id":21718301,"time":"2026-12-19T00:00:00.000Z","final":true,"postponed":false,"counts":true,"away":"GSW","home":"TOR","as":112,"hs":115,"aq":[20,29,35,28],"hq":[33,21,32,29],"ab":[44,84,13,12,8,26,17],"hb":[37,85,10,35,15,28,11]},
@@ -746,7 +745,7 @@
 {"id":21718402,"time":"2026-12-31T23:00:00.000Z","final":true,"postponed":false,"counts":true,"away":"BKN","home":"SAC","as":129,"hs":105,"aq":[25,41,31,32],"hq":[31,21,24,29],"ab":[46,94,22,20,8,26,7],"hb":[41,89,7,18,15,32,16],"o":{"a":1.49,"h":2.68,"p":0.357,"n":24,"at":"2026-12-31T22:01:32.477Z"}},
 {"id":21718403,"time":"2027-01-01T01:00:00.000Z","final":false,"postponed":false,"counts":true,"away":"LAL","home":"NOP","o":{"a":1.19,"h":4.82,"p":0.199,"n":25,"at":"2027-01-01T00:01:37.629Z"}},
 {"id":21718404,"time":"2027-01-01T01:00:00.000Z","final":false,"postponed":false,"counts":true,"away":"MIA","home":"OKC","o":{"a":2.12,"h":1.74,"p":0.549,"n":25,"at":"2027-01-01T00:01:37.629Z"}},
-{"id":21718406,"time":"2027-01-01T02:00:00.000Z","final":false,"postponed":false,"counts":true,"away":"NYK","home":"PHX"},
+{"id":21718406,"time":"2027-01-01T02:00:00.000Z","final":false,"postponed":false,"counts":true,"away":"NYK","home":"PHX","o":{"a":1.83,"h":2,"p":0.479,"n":25,"at":"2027-01-01T01:01:32.696Z"}},
 {"id":21718407,"time":"2027-01-01T22:00:00.000Z","final":false,"postponed":false,"counts":true,"away":"SAS","home":"WAS"},
 {"id":21718408,"time":"2027-01-02T00:30:00.000Z","final":false,"postponed":false,"counts":true,"away":"ORL","home":"DET"},
 {"id":21718409,"time":"2027-01-02T00:30:00.000Z","final":false,"postponed":false,"counts":true,"away":"LAC","home":"TOR"},
