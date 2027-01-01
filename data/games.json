@@ -1,4 +1,4 @@
-{"updated":"2027-01-01T23:15:29.926Z","season":2026,"injuries":{"updated":"2027-01-01T23:15:29.926Z","list":[
+{"updated":"2027-01-01T23:20:32.305Z","season":2026,"injuries":{"updated":"2027-01-01T23:20:32.305Z","list":[
 {"id":1091477603,"team":"ATL","name":"Henri Veesaar","status":"season","back":"","game":"2027-01-03","part":"nose"},
 {"id":56677806,"team":"ATL","name":"Mouhamed Gueye","status":"out","back":"2027-01-12","game":"2027-01-03","part":"foot"},
 {"id":1057263194,"team":"CHA","name":"Kon Knueppel","status":"out","back":"2027-01-08","game":"2027-01-03","part":"hamstring"},
@@ -97,7 +97,7 @@
 {"id":1057261935,"team":"PHI","name":"VJ Edgecombe","status":"gtd","back":"2027-01-02","game":"2027-01-02","part":"back"},
 {"id":56677858,"team":"GSW","name":"Brandin Podziemski","status":"out","back":"2027-01-16","game":"","part":"nose"},
 {"id":1091903404,"team":"CHI","name":"Tobe Awaka","status":"out","back":"2027-01-02","game":"2027-01-03","part":""},
-{"id":1028046464,"team":"UTA","name":"Harrison Ingram","status":"gtd","back":"2027-01-03","game":"2027-01-02","part":""},
+{"id":1028046464,"team":"UTA","name":"Harrison Ingram","status":"gtd","back":"","game":"2027-01-02","part":""},
 {"id":1057846535,"team":"UTA","name":"Chucky Hepburn","status":"gtd","back":"","game":"2027-01-02","part":""},
 {"id":191,"team":"MIA","name":"Tim Hardaway Jr.","status":"gtd","back":"2027-01-03","game":"2027-01-03","part":"illness"},
 {"id":19465326,"team":"ATL","name":"Jock Landale","status":"out","back":"2027-01-05","game":"2027-01-03","part":"knee"},
