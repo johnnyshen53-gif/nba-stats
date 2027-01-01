@@ -1,4 +1,4 @@
-{"updated":"2027-01-01T23:35:50.658Z","season":2026,"injuries":{"updated":"2027-01-01T23:35:50.658Z","list":[
+{"updated":"2027-01-01T23:40:34.805Z","season":2026,"injuries":{"updated":"2027-01-01T23:40:34.805Z","list":[
 {"id":1091477603,"team":"ATL","name":"Henri Veesaar","status":"season","back":"","game":"2027-01-03","part":"nose"},
 {"id":56677806,"team":"ATL","name":"Mouhamed Gueye","status":"out","back":"2027-01-12","game":"2027-01-03","part":"foot"},
 {"id":1057263194,"team":"CHA","name":"Kon Knueppel","status":"out","back":"2027-01-08","game":"2027-01-03","part":"hamstring"},
@@ -94,7 +94,7 @@
 {"id":2189,"team":"GSW","name":"Gary Payton II","status":"gtd","back":"2027-01-03","game":"","part":"knee"},
 {"id":1091465658,"team":"LAC","name":"Baba Miller","status":"out","back":"2027-01-04","game":"2027-01-02","part":"illness"},
 {"id":666656,"team":"SAC","name":"De'Andre Hunter","status":"gtd","back":"2027-01-03","game":"","part":"hip"},
-{"id":1057261935,"team":"PHI","name":"VJ Edgecombe","status":"out","back":"2027-01-02","game":"2027-01-02","part":"back"},
+{"id":1057261935,"team":"PHI","name":"VJ Edgecombe","status":"out","back":"2027-01-05","game":"2027-01-02","part":"back"},
 {"id":56677858,"team":"GSW","name":"Brandin Podziemski","status":"out","back":"2027-01-16","game":"","part":"nose"},
 {"id":1091903404,"team":"CHI","name":"Tobe Awaka","status":"out","back":"2027-01-02","game":"2027-01-03","part":""},
 {"id":1028046464,"team":"UTA","name":"Harrison Ingram","status":"gtd","back":"","game":"2027-01-02","part":""},
@@ -111,7 +111,7 @@
 {"id":1028028405,"team":"WAS","name":"Alexandre Sarr","status":"gtd","back":"","game":"2027-01-02","part":"thumb"},
 {"id":666577,"team":"DAL","name":"Daniel Gafford","status":"gtd","back":"2027-01-02","game":"2027-01-02","part":"knee"},
 {"id":666747,"team":"DAL","name":"Caleb Martin","status":"gtd","back":"2027-01-02","game":"2027-01-02","part":"ankle"},
-{"id":81,"team":"PHI","name":"Kentavious Caldwell-Pope","status":"out","back":"2027-01-02","game":"2027-01-02","part":"toe"},
+{"id":81,"team":"PHI","name":"Kentavious Caldwell-Pope","status":"out","back":"2027-01-05","game":"2027-01-02","part":"toe"},
 {"id":1059872205,"team":"UTA","name":"Jonas Aidoo","status":"gtd","back":"","game":"2027-01-02","part":""},
 {"id":1057260888,"team":"UTA","name":"Airious Bailey","status":"out","back":"2027-01-03","game":"2027-01-02","part":"hip"},
 {"id":334,"team":"PHX","name":"Dejounte Murray","status":"gtd","back":"2027-01-03","game":"","part":"illness"},
