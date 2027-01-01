@@ -110,7 +110,9 @@ for (const type of ['regular', 'ist', 'playin', 'playoffs']) {
     // 進行中：status_state 是 in_progress（舊格式沒有這欄時，用 period > 0 判斷）。
     // 即時比分另外放在 live，不寫進 as/hs，球員數據與戰績只認 final，不會被即時比分污染。
     const live = !final && !g.postponed && (g.status_state ? g.status_state === 'in_progress' : Number(g.period) > 0);
-    const clock = /^\d{1,2}:\d{2}(\.\d)?$/.test(String(g.time || '').trim()) ? String(g.time).trim() : '';
+    // 時鐘有時前面帶節次（例如「Q4 8:37」），只取時間；實際收到什麼印在執行紀錄裡，方便查
+    const clock = live ? String(g.time || '').match(/(?:^|\s)(\d{1,2}:\d{2}(?:\.\d)?)\s*$/)?.[1] || '' : '';
+    if (live) console.log(`進行中 ${g.id}：status=${JSON.stringify(g.status)} period=${g.period} time=${JSON.stringify(g.time)}`);
     games.set(g.id, {
       id: g.id, time: g.datetime || `${g.date}T17:00:00.000Z`, final: final && !g.postponed, postponed: !!g.postponed, counts,
       away: g.visitor_team.abbreviation, home: g.home_team.abbreviation,

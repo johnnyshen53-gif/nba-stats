@@ -519,3 +519,52 @@ export function shortNames(names) {
     return [name, name];
   }));
 }
+
+// ---- 進行中比賽的即時勝率 ----
+// 想法：剩下的時間越少，目前的領先越有用；剩下的時間越多，賽前誰比較強越有用。
+// 把「目前分差」除以「剩餘時間還可能變動的幅度」，再加上賽前勝率換算的強弱，轉成機率。
+// spread = 19 是用本季 505 場、每節結束時的分差與最後輸贏估出來的（scripts/backtest-live.mjs 可重算）。
+export const LIVE = { spread: 19, game: 2880, over: 300, quarter: 720 };
+const bell = (z) => { // 常態分布累積機率
+  const x = Math.abs(z) / Math.SQRT2, t = 1 / (1 + 0.3275911 * x);
+  const tail = ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x);
+  return z < 0 ? tail / 2 : 1 - tail / 2;
+};
+const unbell = (p) => { let lo = -6, hi = 6; for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (bell(m) < p) lo = m; else hi = m; } return (lo + hi) / 2; };
+// pre：主隊賽前勝率；lead：主隊領先幾分；left：剩幾秒
+export function winNow(pre, lead, left, spread = LIVE.spread) {
+  const f = Math.max(left || (lead ? 1 : LIVE.over), 1) / LIVE.game; // 時間到又平手：還有一次延長賽
+  return bell(lead / (spread * Math.sqrt(f)) + unbell(Math.min(0.99, Math.max(0.01, pre))) * Math.sqrt(f));
+}
+// 這一節還剩幾秒。官方時鐘優先；沒有的話，場上永遠是 5 個人，所以全隊上場秒數加起來除以 5 就是已經打了多久
+// sure 是 false 表示兩種都拿不到，先當作這節打到一半
+export function timeLeft(live, box) {
+  const over = live.period > 4, length = over ? LIVE.over : LIVE.quarter;
+  const before = over ? LIVE.game + (live.period - 5) * LIVE.over : (live.period - 1) * LIVE.quarter;
+  let part = null;
+  const c = live.clock?.match(/^(\d{1,2}):(\d{2})/);
+  if (live.half) part = live.period >= 3 ? length : 0;
+  else if (c) part = +c[1] * 60 + +c[2];
+  else if (box) {
+    const [a, b] = Object.values(box).map((rows) => sum(rows.map((r) => r[1])) / 5);
+    const played = (a + b) / 2 - before;
+    if (Math.abs(a - b) <= 10 && played >= -10 && played <= length + 10) part = Math.round(length - played);
+  }
+  const sure = part != null, left = Math.min(length, Math.max(0, sure ? part : length / 2));
+  return { part: left, total: left + (over ? 0 : LIVE.game - before - length), sure };
+}
+// 勝率走勢：開賽前、每節結束時、現在。at 是已經打了幾秒，p 是主隊勝率
+export function winPath(pre, live, left) {
+  const out = [{ at: 0, p: pre, lead: 0, n: 0 }], played = (n) => n <= 4 ? n * LIVE.quarter : LIVE.game + (n - 4) * LIVE.over;
+  let lead = 0;
+  for (let n = 1; n < live.period; n++) {
+    const a = live.aq[n - 1], h = live.hq[n - 1];
+    if (a == null || h == null) return []; // 少一節就畫不準，乾脆不畫
+    lead += h - a;
+    out.push({ at: played(n), p: winNow(pre, lead, Math.max(0, LIVE.game - played(n))), lead, n });
+  }
+  const now = live.hs - live.as, at = played(live.period) - left.part;
+  if (at <= out.at(-1).at) out.pop();
+  out.push({ at, p: winNow(pre, now, left.total), lead: now, n: 'now' });
+  return out;
+}
