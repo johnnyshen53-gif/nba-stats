@@ -1,5 +1,5 @@
 // 畫面：讀 data/games.json，依照「目前選了什麼」（state）重畫頁面
-import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, powerTable, withWithout, FEW, watchScore, starList, STARS, projectSeason, firstRound, formList, HOT, restSchedule, SEASON, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, reflected, settle, legsOf, slipNeed, sameName, feedKey, findFeed, syncHurt, TRADED, fillHurt, playerFinder, estimateDpm, readDpms, addDpms, dpmFinder, shortNames } from './stats.js?v=57';
+import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, powerTable, withWithout, FEW, watchScore, starList, STARS, projectSeason, firstRound, formList, HOT, restSchedule, SEASON, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, reflected, settle, legsOf, slipNeed, sameName, feedKey, findFeed, syncHurt, TRADED, fillHurt, playerFinder, estimateDpm, readDpms, addDpms, dpmFinder, shortNames, timeLeft, winNow, winPath } from './stats.js?v=58';
 
 const FAV = 'nba-favs';
 const app = document.getElementById('app');
@@ -685,6 +685,7 @@ function detail(g) {
     body = `<div class="scroll"><table><thead><tr><th scope="col">各節得分</th>${names.map((x) => `<th scope="col">${x}</th>`).join('')}<th scope="col">目前</th></tr></thead>
       <tbody>${line(g.away, live.aq, live.as)}${line(g.home, live.hq, live.hs)}</tbody></table></div>` + body;
   }
+  if (live) body = liveWinBox(g, live) + body;
   if (!g.postponed && !g.final && !live) body = forecastBox(g) + marketBox(g) + hurtBox(g) + sheetBox(g) + betBox(g) + slipBox() + body;
   if (g.final && [...g.aq, ...g.hq].every((x) => x != null)) {
     const n = Math.max(g.aq.length, g.hq.length);
@@ -712,6 +713,35 @@ function detail(g) {
   return `<div class="detail"><div class="card"><div class="score" style="background:${c}">
       <div><small>客隊　${rec(g.away)}</small><strong>${nameOf(g.away)}</strong></div><div class="big">${mid}${live ? `<small class="live-line">${liveBadge} ${periodText(live)}</small>` : ''}</div><div class="r"><small>主隊　${rec(g.home)}</small><strong>${nameOf(g.home)}</strong></div>
     </div><div class="body">${body}</div></div>${boxCard(g)}${after}<button class="tolist" data-tolist="1">回到比賽列表</button></div>`;
+}
+
+// ---- 即時勝率儀表板：只有進行中的比賽才有，終場後自動消失 ----
+function liveWinBox(g, live) {
+  const m = market(g), own = pred.home.get(g.id), pre = m?.p ?? own ?? 0.5; // 賽前勝率優先用國際賠率：回測猜對 68.6%，本站公式 65.4%
+  const left = timeLeft(live, g.lb), lead = live.hs - live.as;
+  const show = (p) => Math.min(99, Math.max(1, Math.round(p * 100))); // 還沒打完就不顯示 0% 或 100%
+  const h = show(winNow(pre, lead, left.total)), a = 100 - h, at = Date.parse(info.updated);
+  const name = live.period <= 4 ? `第${'一二三四'[live.period - 1]}節` : live.period === 5 ? '延長賽' : `延長賽${live.period - 4}`;
+  const over = left.sure && !left.part, done = over && live.period >= 4 && lead;
+  const when = live.half ? '中場休息' : over ? `${name}結束` : left.sure ? `${name}約剩 ${clockOf(left.part)}` : `${name}（沒收到剩餘時間，先粗估）`;
+  const score = lead ? `${nameOf(lead > 0 ? g.home : g.away)}領先 ${Math.abs(lead)} 分` : '兩隊平手';
+  const top = h >= a ? g.home : g.away, best = Math.max(h, a), was = top === g.home ? show(pre) : 100 - show(pre);
+  const change = best === was ? '和開賽前一樣' : `開賽前是 ${was}%`;
+  const path = winPath(pre, live, left), end = Math.max(2880, path.at(-1)?.at || 0), side = (p) => top === g.home ? show(p) : 100 - show(p);
+  const label = (n) => n === 0 ? '開賽前' : n === 'now' ? '現在' : n === 2 ? '半場' : n <= 4 ? `第${'一二三四'[n - 1]}節後` : `延長${n - 4}後`;
+  const plot = path.length < 3 ? '' : `<div class="winplot"><h4>${nameOf(top)}的勝率走勢</h4>${chart('win', { label: `${nameOf(top)}勝率走勢圖`, xs: path.map((x) => x.at / end), lines: [{ color: '#2563EB', ys: path.map((x) => side(x.p)) }], ref: [50], ticks: [0, 50, 100], fmt: (v) => `${v}%`,
+    marks: [[0, '開賽'], [1440 / end, '半場'], [2880 / end, '第四節末']],
+    tips: path.map((x) => [label(x.n), [[`${nameOf(top)}勝率`, `${side(x.p)}%`, '#2563EB'], ...(x.n === 0 ? [] : [['分差', x.lead ? `${nameOf(x.lead > 0 ? g.home : g.away)} +${Math.abs(x.lead)}` : '平手', 'transparent']])]]) })}</div>`;
+  const how = `<div class="how"><p>把三件事放在一起算：目前差幾分、比賽還剩多久、開賽前誰比較強。剩越久，賽前強弱越重要；剩越少，目前分差越重要。</p>
+    <p>賽前勝率：${m ? `用開賽前的國際賠率換算（${nameOf(g.home)} ${m.h100}%），因為過去比本站公式準` : own != null ? `這場沒有國際賠率，改用本站預測（${nameOf(g.home)} ${show(own)}%），準度差一點` : '這場沒有賽前資料，從五五波開始算'}。</p>
+    <p>剩餘時間：${live.clock || live.half ? '用比賽時鐘。' : left.sure ? '由球員上場時間推算，可能差幾秒。' : '這次沒有收到，先當作這一節打到一半，所以會比較不準。'}</p>
+    <p>檢驗：拿本季每節結束時的比分回頭測，算出 70 到 80% 的隊伍實際約八成贏，90% 以上的約 97% 贏。第四節進行中沒有歷史比分可以檢驗。沒有算進場上傷兵、犯規和球權。</p></div>`;
+  return `<section class="winbox" aria-label="即時勝率"><h3>即時勝率</h3>
+    <div class="odds"><span class="${a > h ? 'up' : ''}">${nameOf(g.away)}<b>${a}%</b></span><span class="${h > a ? 'up' : ''}">${nameOf(g.home)}<b>${h}%</b></span></div>
+    <div class="oddsbar" aria-hidden="true"><i style="width:${a}%;background:${colorOf(g.away)}"></i><i style="width:${h}%;background:${colorOf(g.home)}"></i></div>
+    <p>${done ? `${score}，時間已經到了，等正式結果。` : `${when}，${score}。${best <= 52 ? '現在勢均力敵。' : `${nameOf(top)}較可能贏，${change}。`}`}</p>
+    <p class="hint">用 ${clock(at)} 收到的比分計算，不是逐球即時${Date.now() - at > 15 * 6e4 ? '，<b>現在可能已經差很多</b>' : ''}。${!done && live.period >= 4 && left.total <= 300 ? '比賽快結束了，幾球就可能翻盤，請以轉播為準。' : ''}</p>
+    ${plot}${fold(`win-${g.id}`, 'pre', '這個勝率怎麼算的', how)}</section>`;
 }
 
 // 國際賠率（The Odds API，歐洲各家平均）。沒有資料，或未開打卻超過一天沒更新，就不顯示
