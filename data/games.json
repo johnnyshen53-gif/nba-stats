@@ -1,4 +1,4 @@
-{"updated":"2027-01-01T00:15:35.693Z","season":2026,"injuries":{"updated":"2027-01-01T00:15:35.693Z","list":[
+{"updated":"2027-01-01T00:25:27.906Z","season":2026,"injuries":{"updated":"2027-01-01T00:25:27.906Z","list":[
 {"id":1091477603,"team":"ATL","name":"Henri Veesaar","status":"season","back":"","game":"","part":"nose"},
 {"id":56677806,"team":"ATL","name":"Mouhamed Gueye","status":"out","back":"2027-01-12","game":"","part":"eye"},
 {"id":1057263194,"team":"CHA","name":"Kon Knueppel","status":"out","back":"2027-01-08","game":"","part":"hamstring"},
@@ -92,7 +92,7 @@
 {"id":1603383,"team":"SAC","name":"Gabe Vincent","status":"out","back":"2027-01-16","game":"2027-01-01","part":"knee"},
 {"id":1057262088,"team":"DAL","name":"Cooper Flagg","status":"gtd","back":"2027-01-02","game":"2027-01-02","part":"ankle"},
 {"id":1057849685,"team":"POR","name":"Chris Youngblood","status":"gtd","back":"2027-01-01","game":"","part":"heel"},
-{"id":375,"team":"NOP","name":"Michael Porter Jr.","status":"out","back":"2027-01-01","game":"2027-01-01","part":"illness"},
+{"id":375,"team":"NOP","name":"Michael Porter Jr.","status":"out","back":"2027-01-03","game":"2027-01-01","part":"illness"},
 {"id":56677857,"team":"HOU","name":"Julian Phillips","status":"out","back":"2027-01-03","game":"2027-01-02","part":""},
 {"id":666626,"team":"UTA","name":"Jaxson Hayes","status":"out","back":"2027-01-03","game":"2027-01-02","part":"knee"},
 {"id":2189,"team":"GSW","name":"Gary Payton II","status":"gtd","back":"2027-01-03","game":"","part":"knee"},
@@ -119,7 +119,7 @@
 {"id":19465326,"team":"ATL","name":"Jock Landale","status":"gtd","back":"2027-01-03","game":"","part":"knee"},
 {"id":1094002723,"team":"NOP","name":"Malik Dia","status":"out","back":"","game":"2027-01-01","part":""},
 {"id":1028026717,"team":"NOP","name":"AJ Johnson","status":"out","back":"","game":"2027-01-01","part":""},
-{"id":17896024,"team":"NOP","name":"Herbert Jones","status":"out","back":"2027-01-01","game":"2027-01-01","part":"ankle"},
+{"id":17896024,"team":"NOP","name":"Herbert Jones","status":"out","back":"2027-01-03","game":"2027-01-01","part":"ankle"},
 {"id":1091481720,"team":"NOP","name":"Jaron Pierre Jr.","status":"gtd","back":"","game":"2027-01-01","part":""},
 {"id":1060111739,"team":"NOP","name":"Julian Reese","status":"out","back":"","game":"2027-01-01","part":""},
 {"id":666969,"team":"NOP","name":"Zion Williamson","status":"out","back":"2027-01-03","game":"2027-01-01","part":"back"},
@@ -134,10 +134,10 @@
 {"id":666747,"team":"DAL","name":"Caleb Martin","status":"gtd","back":"2027-01-02","game":"2027-01-02","part":"ankle"},
 {"id":81,"team":"PHI","name":"Kentavious Caldwell-Pope","status":"gtd","back":"2027-01-02","game":"2027-01-02","part":"toe"},
 {"id":1059872205,"team":"UTA","name":"Jonas Aidoo","status":"gtd","back":"","game":"2027-01-02","part":""},
-{"id":1057260888,"team":"UTA","name":"Airious Bailey","status":"out","back":"","game":"2027-01-02","part":"hip"},
+{"id":1057260888,"team":"UTA","name":"Airious Bailey","status":"out","back":"2027-01-03","game":"2027-01-02","part":"hip"},
 {"id":334,"team":"PHX","name":"Dejounte Murray","status":"gtd","back":"","game":"2027-01-01","part":"illness"},
-{"id":399,"team":"BOS","name":"Mitchell Robinson","status":"gtd","back":"","game":"2027-01-02","part":"rest"},
-{"id":434,"team":"BOS","name":"Jayson Tatum","status":"gtd","back":"","game":"2027-01-02","part":"rest"}]},"odds":{"updated":"2027-01-01T00:01:37.629Z","left":499,"list":{"21718402":{"a":1.49,"h":2.68,"p":0.357,"n":24},"21718403":{"a":1.19,"h":4.82,"p":0.199,"n":25},"21718404":{"a":2.12,"h":1.74,"p":0.549,"n":25},"21718406":{"a":1.88,"h":1.95,"p":0.49,"n":24},"21718411":{"a":6.16,"h":1.09,"p":0.848,"n":7}}},"players":{"v":2,"list":[
+{"id":399,"team":"BOS","name":"Mitchell Robinson","status":"gtd","back":"2027-01-02","game":"2027-01-02","part":"rest"},
+{"id":434,"team":"BOS","name":"Jayson Tatum","status":"gtd","back":"2027-01-02","game":"2027-01-02","part":"rest"}]},"odds":{"updated":"2027-01-01T00:01:37.629Z","left":499,"list":{"21718402":{"a":1.49,"h":2.68,"p":0.357,"n":24},"21718403":{"a":1.19,"h":4.82,"p":0.199,"n":25},"21718404":{"a":2.12,"h":1.74,"p":0.549,"n":25},"21718406":{"a":1.88,"h":1.95,"p":0.49,"n":24},"21718411":{"a":6.16,"h":1.09,"p":0.848,"n":7}}},"players":{"v":2,"list":[
 {"id":56677826,"name":"Ausar Thompson","team":"DET","pos":"G-F","gp":32,"tg":32,"last":"2026-12-31","min":944.77,"fgm":148,"fga":280,"m3":1,"a3":8,"ftm":63,"fta":87,"orb":79,"reb":269,"ast":185,"stl":49,"blk":38,"tov":68,"pts":360,"pm":53},
 {"id":101,"name":"John Collins","team":"DET","pos":"F-C","gp":31,"tg":31,"last":"2026-12-27","min":783.19,"fgm":139,"fga":279,"m3":52,"a3":118,"ftm":48,"fta":67,"orb":41,"reb":165,"ast":31,"stl":19,"blk":27,"tov":47,"pts":378,"pm":-26},
 {"id":38017694,"name":"Jalen Duren","team":"DET","pos":"C","gp":4,"tg":4,"last":"2026-12-31","min":71.65,"fgm":16,"fga":32,"m3":2,"a3":3,"ftm":15,"fta":20,"orb":11,"reb":32,"ast":8,"stl":3,"blk":4,"tov":5,"pts":49,"pm":19},
