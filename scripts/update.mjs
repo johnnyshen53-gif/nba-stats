@@ -199,13 +199,17 @@ async function readBoxes() {
   }
 }
 
-function addBox(g, rows) {
+function boxOf(g, rows) {
   const side = (id) => rows.filter((x) => x.team?.abbreviation === id && x.player?.id && minutes(x.min))
     .map((x) => [`${x.player.first_name} ${x.player.last_name}`.trim(), Math.round(minutes(x.min) * 60), ...LINE.map((k) => Number(x[k]) || 0)])
     .sort((a, b) => b[1] - a[1] || b[2] - a[2]); // 上場時間多的在前，一樣就看得分
+  return { [g.away]: side(g.away), [g.home]: side(g.home) };
+}
+
+function addBox(g, rows) {
   const day = dayTW(g.time);
   if (!boxes.has(day)) boxes.set(day, {});
-  boxes.get(day)[g.id] = { [g.away]: side(g.away), [g.home]: side(g.home) };
+  boxes.get(day)[g.id] = boxOf(g, rows);
   boxed.add(g.id); dirty.add(day);
 }
 
@@ -319,25 +323,42 @@ async function fetchStats() {
 const players = rawInjuries ? await fetchStats() : old?.players; // 停訂或暫時失敗時沿用舊的
 if (!rawInjuries && old?.season === season) for (const o of old.games) { const g = games.get(o.id); if (o.ab && g) Object.assign(g, { ab: o.ab, hb: o.hb }); }
 
+// ---- 進行中的球員數據：放在比賽的 lb，只給賽程頁顯示，和 live 一樣只進部署網站、不進 repo ----
+// 不經過 addGame／addBox，所以不會算進本季累計、近 10 場、正負值、四大要素。
+// 剛打完、正式數據還沒核對好的比賽也先放最後收到的數據，免得終場那一刻反而變空白。
+async function fetchLiveBoxes() {
+  const need = list.filter((g) => g.live || (g.final && !boxed.has(g.id) && now - Date.parse(g.time) < 2 * 864e5));
+  if (!need.length) return;
+  try {
+    const rows = await fetchAll('stats', { 'game_ids[]': need.map((g) => g.id) });
+    for (const g of need) {
+      const box = boxOf(g, rows.filter((x) => x.game?.id === g.id));
+      if (box[g.away].length || box[g.home].length) g.lb = box;
+    }
+    console.log(`進行中的球員數據：${need.filter((g) => g.lb).length} / ${need.length} 場`);
+  } catch (e) { console.log(`沒有拿到進行中的球員數據，下次再試：${e.message}`); } // 只影響顯示，不能擋住比分更新
+}
+if (rawInjuries) await fetchLiveBoxes();
+
 if (old?.season === season) keepPregame(list, old, now.getTime()); // 開賽前最後一次賠率存進比賽，供回測使用
 const odds = await updateOdds(old?.odds, list, { key: process.env.ODDS_API_KEY, base: process.env.ODDS_API_BASE });
 
 // 即時比分只進部署網站、不進 repo：每 5 分鐘更新時 live 一直變，寫進 data 會讓 git history 膨脹。
-// repo 版 data/games.json 不含 live，且內容（不含 updated 時間）沒變時完全不重寫，commit 回到一天幾次；
+// repo 版 data/games.json 不含 live 和 lb（進行中的球員數據），且內容（不含 updated 時間）沒變時完全不重寫，commit 回到一天幾次；
 // 網站版寫 _site/data/games-live.json（workflow 的 cp -R data/. _site/data/ 不會刪它，前端優先讀它，
 // 封存與近況檔在 data/ 下，也會被 cp 一起部署）。
 // 主檔瘦身：14 天前以前已結束的比賽進封存檔（按台灣月份），球員近 10 場明細進近況檔；
 // 主檔只留 archive 月份清單與 recent 標記，前端背景載入後合併，排名與預測照樣用完整資料算。
 const cutoff = now.getTime() - 14 * 864e5;
 const isArchived = (g) => g.final && Date.parse(g.time) < cutoff;
-const archived = list.filter(isArchived).map(({ live, ...g }) => g);
+const archived = list.filter(isArchived).map(({ live, lb, ...g }) => g);
 const months = [...new Set(archived.map((g) => dayTW(g.time).slice(0, 7)))];
 const slimPlayers = players ? { v: players.v, list: players.list.map(({ r, ...p }) => p) } : players;
 const recentList = players ? players.list.filter((p) => p.r?.length).map((p) => [p.id, p.r]) : [];
 // 傷兵名單沒變就沿用舊的（含舊 updated），避免時間戳造成無意義的 diff
 const sameInjuries = injuries && old?.injuries && JSON.stringify(injuries.list) === JSON.stringify(old.injuries.list);
 const repoInjuries = sameInjuries ? old.injuries : injuries;
-const payload = { season, injuries: repoInjuries, odds, players: slimPlayers, archive: months, recent: recentList.length > 0, games: list.filter((g) => !isArchived(g)).map(({ live, ...g }) => g) };
+const payload = { season, injuries: repoInjuries, odds, players: slimPlayers, archive: months, recent: recentList.length > 0, games: list.filter((g) => !isArchived(g)).map(({ live, lb, ...g }) => g) };
 const unchanged = oldMain && JSON.stringify(payload) === JSON.stringify({ season: oldMain.season, injuries: oldMain.injuries, odds: oldMain.odds, players: oldMain.players, archive: oldMain.archive, recent: oldMain.recent, games: oldMain.games });
 await mkdir(new URL('../data/', import.meta.url), { recursive: true });
 if (unchanged) console.log('repo 資料沒變，不重寫 data/games.json');

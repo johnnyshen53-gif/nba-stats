@@ -1,10 +1,10 @@
 // 畫面：讀 data/games.json，依照「目前選了什麼」（state）重畫頁面
-import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, powerTable, withWithout, FEW, watchScore, starList, STARS, projectSeason, firstRound, formList, HOT, restSchedule, SEASON, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, reflected, settle, legsOf, slipNeed, sameName, feedKey, findFeed, syncHurt, TRADED, fillHurt, playerFinder, estimateDpm, readDpms, addDpms, dpmFinder } from './stats.js?v=53';
+import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, powerTable, withWithout, FEW, watchScore, starList, STARS, projectSeason, firstRound, formList, HOT, restSchedule, SEASON, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, reflected, settle, legsOf, slipNeed, sameName, feedKey, findFeed, syncHurt, TRADED, fillHurt, playerFinder, estimateDpm, readDpms, addDpms, dpmFinder } from './stats.js?v=54';
 
 const FAV = 'nba-favs';
 const app = document.getElementById('app');
 const readFavs = () => { try { return [...new Set(JSON.parse(localStorage.getItem(FAV)) || [])].filter((id) => TEAMS[id]); } catch { return []; } };
-const state = { view: 'now', pl: { q: '', team: 'all', sort: 'pts', all: false, more: 50, span: 0, order: 'value' }, favs: readFavs(), open: false, day: null, game: null, conf: null, left: null, right: null };
+const state = { view: 'now', folds: {}, pl: { q: '', team: 'all', sort: 'pts', all: false, more: 50, span: 0, order: 'value' }, favs: readFavs(), open: false, day: null, game: null, conf: null, left: null, right: null };
 let games = [], stats = {}, info = {}, pred = null, sheetRec = null;
 
 const timeOf = (g) => new Date(g.time).toLocaleTimeString('zh-TW', { timeZone: 'Asia/Taipei', hour: '2-digit', minute: '2-digit', hour12: false });
@@ -399,7 +399,9 @@ const minStake = (real) => real ? 10 : 100;
 const paid = (day) => sum(sim.bets.filter((b) => { const g = firstGame(b); return isReal(b) && g && dayOf(g.time) === day && !refunded(b); }).map((b) => b.stake)); // 當天記了多少真錢
 const spent = (day) => sum(sim.bets.filter((b) => { const g = firstGame(b); return !isReal(b) && g && dayOf(g.time) === day && !refunded(b); }).map((b) => b.stake)); // 每天預算只算假錢
 const product = (a) => a.reduce((x, y) => x * y, 1);
-let lateOpen = null; // 打完的比賽，哪一場的「補記」是展開的；render 重畫後才不會收起來
+// 開打後收合的區塊（賽前分析 pre、補記投注 late），在 state.folds 記住使用者開關過哪些；重畫、換比賽再回來都不會變
+const fold = (key, name, title, body, open = false) => `<details class="${name}" data-fold="${key}" ${state.folds[key] ?? open ? 'open' : ''}><summary id="fold-${key}">${title}</summary>${body}</details>`;
+app.addEventListener('toggle', (e) => { if (e.target.dataset.fold) state.folds[e.target.dataset.fold] = e.target.open; }, true);
 const minLegs = {}; // 每場的「過關數」：運彩賽事編號旁的小數字，1 可單場買，2、3 要湊滿關數
 const SLIP = 'nba-slip'; // 還沒買的過關單，重新整理後還在
 let slip = (() => { try { const a = JSON.parse(localStorage.getItem(SLIP)); return Array.isArray(a) ? a.filter((x) => TEAMS[x?.team] && x.odds > 1 && [1, 2, 3].includes(x.min)) : []; } catch { return []; } })();
@@ -679,11 +681,11 @@ function detail(g) {
   if (live && [...live.aq, ...live.hq].some((x) => x != null)) {
     const n = Math.max(live.aq.length, live.hq.length);
     const names = Array.from({ length: n }, (_, i) => i < 4 ? `第${'一二三四'[i]}節` : n === 5 ? '延長' : `延長${i - 3}`);
-    const line = (id, q, t) => `<tr><th scope="row">${nameOf(id)}</th>${names.map((_, i) => `<td>${q[i] ?? '—'}</td>`).join('')}<td><b>${t}</b></td></tr>`;
+    const line = (id, q, t) => `<tr><th scope="row">${nameOf(id)}</th>${names.map((_, i) => `<td>${i < live.period ? q[i] ?? '—' : '—'}</td>`).join('')}<td><b>${t}</b></td></tr>`; // 還沒打的節次不要顯示 0
     body = `<div class="scroll"><table><thead><tr><th scope="col">各節得分</th>${names.map((x) => `<th scope="col">${x}</th>`).join('')}<th scope="col">目前</th></tr></thead>
       <tbody>${line(g.away, live.aq, live.as)}${line(g.home, live.hq, live.hs)}</tbody></table></div>` + body;
   }
-  if (!g.postponed && !g.final) body = forecastBox(g) + marketBox(g) + hurtBox(g) + sheetBox(g) + betBox(g) + slipBox() + body;
+  if (!g.postponed && !g.final && !live) body = forecastBox(g) + marketBox(g) + hurtBox(g) + sheetBox(g) + betBox(g) + slipBox() + body;
   if (g.final && [...g.aq, ...g.hq].every((x) => x != null)) {
     const n = Math.max(g.aq.length, g.hq.length);
     const names = Array.from({ length: n }, (_, i) => i < 4 ? `第${'一二三四'[i]}節` : n === 5 ? '延長' : `延長${i - 3}`);
@@ -696,23 +698,30 @@ function detail(g) {
     body = `<div class="scroll"><table><thead><tr><th scope="col">各節得分</th>${names.map((x) => `<th scope="col">${x}</th>`).join('')}<th scope="col">總分</th></tr></thead>
       <tbody>${line(g.away, g.aq, g.as)}${line(g.home, g.hq, g.hs)}</tbody></table></div>
       <div><h3>各節結束時的領先分數</h3><div class="leads">${lead.join('')}</div></div>`;
-    const f = forecast(g);
-    if (f) body += `<p class="hint">賽前預測：${nameOf(f.pick)} ${f.top}%${f.toss ? '（五五波）' : ''}，${guessed(g, f) ? '猜對' : '猜錯'}</p>`;
   } else if (g.final) body = '<p class="note">這場比賽沒有提供各節得分。</p>';
-  if (g.final && pred.home.has(g.id)) body += `<details class="late" ${lateOpen === g.id ? 'open' : ''} data-late="${g.id}"><summary>補記這場的真錢投注</summary>${betBox(g)}${slipBox()}</details>`;
+  // 開打後先看比分和球員數據，賽前分析收起來，想看再打開
+  let after = '';
+  if (live || g.final) {
+    const f = forecast(g);
+    // 評分表和預計缺陣是用「現在」的戰績和傷兵算的，打完後已經不是賽前的樣子，所以只在比賽中保留
+    const pre = (g.final && f ? `<p>賽前預測：${nameOf(f.pick)} ${f.top}%${f.toss ? '（五五波）' : ''}，${guessed(g, f) ? '猜對' : '猜錯'}</p>` : '') + forecastBox(g) + marketBox(g) + (live ? hurtBox(g) + sheetBox(g) : '');
+    if (pre) after += `<div class="card pad">${fold(`pre-${g.id}`, 'pre', `看賽前分析（${live ? '預測勝率、賠率、缺陣、評分表' : '預測勝率、賠率'}）`, `<div class="prebody">${pre}</div>`)}</div>`;
+    // 開賽前已經在填賠率的話，開打後直接展開，填過的才不會像不見了
+    if (pred.home.has(g.id)) after += `<div class="card pad">${fold(`late-${g.id}`, 'late', '補記這場的真錢投注', betBox(g) + slipBox(), !!live && Object.values(odds[g.id] || {}).some(Boolean))}</div>`;
+  }
   return `<div class="detail"><div class="card"><div class="score" style="background:${c}">
       <div><small>客隊　${rec(g.away)}</small><strong>${nameOf(g.away)}</strong></div><div class="big">${mid}${live ? `<small class="live-line">${liveBadge} ${periodText(live)}</small>` : ''}</div><div class="r"><small>主隊　${rec(g.home)}</small><strong>${nameOf(g.home)}</strong></div>
-    </div><div class="body">${body}</div></div>${boxCard(g)}<button class="tolist" data-tolist="1">回到比賽列表</button></div>`;
+    </div><div class="body">${body}</div></div>${boxCard(g)}${after}<button class="tolist" data-tolist="1">回到比賽列表</button></div>`;
 }
 
 // 國際賠率（The Odds API，歐洲各家平均）。沒有資料，或未開打卻超過一天沒更新，就不顯示
 function market(g) {
-  const m = info.odds?.list?.[g.id], at = Date.parse(info.odds?.updated);
-  if (!m || g.final || g.postponed || (Date.now() < Date.parse(g.time) && Date.now() - at > 864e5)) return null;
+  const old = (liveOf(g) || g.final) && g.o, m = old || info.odds?.list?.[g.id], at = Date.parse(old ? old.at : info.odds?.updated); // 開打後用開賽前最後存下的那一次
+  if (!m || g.postponed || (g.final && !old) || (Date.now() < Date.parse(g.time) && Date.now() - at > 864e5)) return null;
   const h = Math.round(m.p * 100);
   return { ...m, h100: h, a100: 100 - h, at };
 }
-const marketLine = (g) => { const m = market(g); return m ? `<span class="mark">國際賠率 ${nameOf(g.away)} <b class="num">${m.a.toFixed(2)}</b>${nameOf(g.home)} <b class="num">${m.h.toFixed(2)}</b></span>` : ''; };
+const marketLine = (g) => { const m = !g.final && market(g); return m ? `<span class="mark">國際賠率 ${nameOf(g.away)} <b class="num">${m.a.toFixed(2)}</b>${nameOf(g.home)} <b class="num">${m.h.toFixed(2)}</b></span>` : ''; };
 function marketBox(g) {
   const m = market(g), f = forecast(g);
   if (!m) return '';
@@ -722,7 +731,7 @@ function marketBox(g) {
   const side = (id, o, w) => `<span><b>${nameOf(id)}</b> ${o.toFixed(2)}<small>換算勝率 ${w}%</small></span>`;
   return `<div class="market"><h3>國際平均賠率</h3><div class="odds">${side(g.away, m.a, m.a100)}${side(g.home, m.h, m.h100)}</div>
     <p>${top <= 52 ? '市場認為兩隊勢均力敵。' : `市場看好${nameOf(fav)}（${top}%）。`}${compare}</p>
-    <p class="hint">${m.n} 家國際莊家的平均，${short(dayOf(m.at))} ${clock(m.at)} 更新${Date.now() >= Date.parse(g.time) ? '（開賽前最後一次）' : ''}。勝率已扣掉莊家抽水。只供對照，下面的投注仍要填台灣運彩的賠率。</p></div>`;
+    <p class="hint">${m.n} 家國際莊家的平均，${short(dayOf(m.at))} ${clock(m.at)} 更新${Date.now() >= Date.parse(g.time) ? '（開賽前最後一次）' : ''}。勝率已扣掉莊家抽水。只供對照，記錄投注仍要填台灣運彩的賠率。</p></div>`;
 }
 
 // ---- 單場球員數據：每天一個小檔，看到那天的比賽才下載 ----
@@ -741,14 +750,16 @@ function showBox() { // 只重畫這一塊，其他正在輸入的東西不會�
 }
 const clockOf = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 function boxInner(g) {
-  const day = dayOf(g.time), data = boxDays[day], box = data?.[g.id];
+  const day = dayOf(g.time), data = g.final ? boxDays[day] : 'none', real = data?.[g.id], box = real || g.lb; // lb：比賽進行中，或剛打完、正式數據還沒到時的數據
   const teams = [g.away, g.home], id = state.box?.game === g.id ? state.box.team : [g.home, g.away].find(isFav) || g.home; // 喜好球隊最優先，沒有（或兩隊都是）就先看主隊；按過按鈕只影響這一場
   const pick = teams.map((t) => `<button id="box-${t}" data-box="${t}" aria-pressed="${t === id}" class="${t === id ? 'on' : ''}">${nameOf(t)}</button>`).join('');
   const head = `<div class="boxhead"><h3>球員數據</h3><div class="days" role="group" aria-label="選擇球隊">${pick}</div></div>`;
-  if (data === undefined || data === 'wait') return `${head}<p class="hint boxmsg">球員數據讀取中…</p>`;
-  if (data === 'fail') return `${head}<p class="boxmsg"><span class="hint">球員數據讀取失敗，請檢查網路。</span> <button data-boxretry="${day}">再試一次</button></p>`;
+  if (!box && (data === undefined || data === 'wait')) return `${head}<p class="hint boxmsg">球員數據讀取中…</p>`;
+  if (!box && data === 'fail') return `${head}<p class="boxmsg"><span class="hint">球員數據讀取失敗，請檢查網路。</span> <button data-boxretry="${day}">再試一次</button></p>`;
+  if (!g.final && !box?.[id]?.length) return `${head}<p class="hint boxmsg">球員數據還沒有傳來，通常開打幾分鐘後的更新就會出現。</p>`;
   if (!box?.[id]?.length) return `${head}<p class="hint boxmsg">這場的球員數據還沒有整理好，會在之後的更新補上。</p>`;
-  return `${head}${boxTable(box[id], id)}`;
+  const note = real || data === 'wait' ? '' : `<p class="boxmsg">${g.final ? '比賽剛結束，正式數據還在核對，先顯示最後收到的。' : `${liveBadge} 這是 ${clock(Date.parse(info.updated))} 更新時的數據，比賽還在進行，加總可能和比分差一點。`}</p>`;
+  return `${head}${note}${boxTable(box[id], id)}`;
 }
 function boxTable(rows, id) { // 欄位順序和 update.mjs 的 LINE 一致
   const names = ['時間', '得分', '籃板', '助攻', '抄截', '阻攻', '失誤', '投籃', '三分', '罰球', '正負值'];
@@ -759,9 +770,9 @@ function boxTable(rows, id) { // 欄位順序和 update.mjs 的 LINE 一致
     <p class="hint boxmsg">依上場時間排序。投籃、三分、罰球是「投進-出手」；正負值是他在場時球隊贏或輸幾分。手機可以左右滑動表格看其他欄位。</p>`;
 }
 function boxCard(g) {
-  if (!g.final) return '';
+  if (!g.final && !liveOf(g)) return '';
   const day = dayOf(g.time);
-  if (boxDays[day] === undefined) loadBox(day);
+  if (g.final && boxDays[day] === undefined) loadBox(day);
   return `<div id="box" class="card boxcard" data-game-id="${g.id}">${boxInner(g)}</div>`;
 }
 
@@ -1282,7 +1293,7 @@ function comparePage() {
 function render() {
   const id = document.activeElement?.id;
   const top = document.querySelector('.panel')?.scrollTop;
-  lateOpen = +document.querySelector('.late[open]')?.dataset.late || null; // 重畫前先記住
+  for (const el of document.querySelectorAll('[data-fold]')) state.folds[el.dataset.fold] = el.open; // 剛按開就遇到重畫也不會漏記
   const p = page();
   const body = !games.length ? '<h1>還沒有比賽資料</h1><p class="note">第一次自動更新完成後，這裡就會出現比賽。</p>' : p === 'team' ? teamPage() : p === 'teams' ? teamsPage() : p === 'compare' ? comparePage() : p === 'sim' || p === 'real' ? betsPage(p === 'real') : p === 'injury' ? injuryPage() : p === 'players' ? playersPage() : p === 'player' ? playerPage() : gamesPage();
   const when = info.updated ? new Date(info.updated).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', dateStyle: 'medium', timeStyle: 'short', hour12: false }) : '';
@@ -1423,8 +1434,8 @@ function rollDay() {
 
 const PLACE = 'nba-place';
 function reloadPage() { // 網站程式有新版時才真的重新整理，並回到剛才看的地方
-  const { day, game, view, conf, left, right, pl, stat, box, logAll } = state;
-  try { sessionStorage.setItem(PLACE, JSON.stringify({ state: { ...(day === today() ? {} : { day }), game, view, conf, left, right, pl, stat, box, logAll }, y: scrollY })); } catch {}
+  const { day, game, view, conf, left, right, pl, stat, box, logAll, folds } = state;
+  try { sessionStorage.setItem(PLACE, JSON.stringify({ state: { ...(day === today() ? {} : { day }), game, view, conf, left, right, pl, stat, box, logAll, folds }, y: scrollY })); } catch {}
   location.reload();
 }
 function restorePlace() { // 只用一次，之後自己重新整理仍然從今天開始

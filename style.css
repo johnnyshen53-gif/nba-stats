@@ -296,7 +296,9 @@ tbody .team { display: inline-flex; align-items: center; min-height: 43px; }
 .kinds { flex-wrap: wrap; }
 .real .kinds .on { background: #92400E; border-color: #92400E; }
 .realhead { padding-left: 14px; border-left: 6px solid var(--focus); }
-.late summary { min-height: 44px; display: flex; align-items: center; color: var(--blue); text-decoration: underline; cursor: pointer; }
+.detail > .pad { margin-top: 16px; padding-top: 8px; padding-bottom: 8px; }
+.prebody { display: flex; flex-direction: column; gap: 20px; padding: 8px 0 12px; }
+.pre > summary, .late > summary { min-height: 44px; display: flex; align-items: center; color: var(--blue); text-decoration: underline; cursor: pointer; }
 @media (max-width: 640px) { nav a { flex: 1; justify-content: center; padding: 0; white-space: nowrap; } } /* 選單有七項，手機上平均分配才不會折行 */
 
 /* 表格太寬時的提示；球隊頁左右滑時隊名固定 */
