@@ -1,4 +1,4 @@
-{"updated":"2027-01-01T22:15:30.593Z","season":2026,"injuries":{"updated":"2027-01-01T22:15:30.593Z","list":[
+{"updated":"2027-01-01T22:20:31.416Z","season":2026,"injuries":{"updated":"2027-01-01T22:20:31.416Z","list":[
 {"id":1091477603,"team":"ATL","name":"Henri Veesaar","status":"season","back":"","game":"2027-01-03","part":"nose"},
 {"id":56677806,"team":"ATL","name":"Mouhamed Gueye","status":"out","back":"2027-01-12","game":"2027-01-03","part":"foot"},
 {"id":1057263194,"team":"CHA","name":"Kon Knueppel","status":"out","back":"2027-01-08","game":"2027-01-03","part":"hamstring"},
@@ -63,7 +63,7 @@
 {"id":3547264,"team":"CHI","name":"Jalen Smith","status":"out","back":"2027-01-05","game":"2027-01-03","part":"calf"},
 {"id":666442,"team":"ORL","name":"Goga Bitadze","status":"season","back":"","game":"2027-01-02","part":"nose"},
 {"id":1028028993,"team":"CLE","name":"Jaylon Tyson","status":"gtd","back":"2027-01-03","game":"2027-01-03","part":"ankle"},
-{"id":1028028501,"team":"MIN","name":"Terrence Shannon Jr.","status":"gtd","back":"2027-01-06","game":"2027-01-03","part":"wrist"},
+{"id":1028028501,"team":"MIN","name":"Terrence Shannon Jr.","status":"gtd","back":"2027-01-03","game":"2027-01-03","part":"wrist"},
 {"id":56677866,"team":"SAC","name":"Leaky Black","status":"out","back":"2027-01-09","game":"","part":"foot"},
 {"id":1091465199,"team":"DAL","name":"Tobi Lawal","status":"out","back":"2027-01-03","game":"2027-01-02","part":"ankle"},
 {"id":666956,"team":"CHA","name":"Coby White","status":"out","back":"2027-01-08","game":"2027-01-03","part":"groin"},
@@ -101,7 +101,7 @@
 {"id":1028046464,"team":"UTA","name":"Harrison Ingram","status":"gtd","back":"2027-01-03","game":"2027-01-02","part":""},
 {"id":1057846535,"team":"UTA","name":"Chucky Hepburn","status":"gtd","back":"","game":"2027-01-02","part":""},
 {"id":191,"team":"MIA","name":"Tim Hardaway Jr.","status":"gtd","back":"2027-01-03","game":"","part":"illness"},
-{"id":19465326,"team":"ATL","name":"Jock Landale","status":"out","back":"2027-01-03","game":"2027-01-03","part":"knee"},
+{"id":19465326,"team":"ATL","name":"Jock Landale","status":"out","back":"2027-01-05","game":"2027-01-03","part":"knee"},
 {"id":17896024,"team":"NOP","name":"Herbert Jones","status":"gtd","back":"2027-01-03","game":"","part":"ankle"},
 {"id":666969,"team":"NOP","name":"Zion Williamson","status":"gtd","back":"2027-01-03","game":"","part":"back"},
 {"id":38017705,"team":"LAL","name":"Walker Kessler","status":"out","back":"2027-01-03","game":"","part":"illness"},
