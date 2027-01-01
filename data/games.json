@@ -1,4 +1,4 @@
-{"updated":"2026-12-31T23:40:32.386Z","season":2026,"injuries":{"updated":"2026-12-31T23:40:32.386Z","list":[
+{"updated":"2027-01-01T00:00:52.063Z","season":2026,"injuries":{"updated":"2027-01-01T00:00:52.063Z","list":[
 {"id":1091477603,"team":"ATL","name":"Henri Veesaar","status":"season","back":"","game":"","part":"nose"},
 {"id":56677806,"team":"ATL","name":"Mouhamed Gueye","status":"out","back":"2027-01-12","game":"","part":"eye"},
 {"id":1057263194,"team":"CHA","name":"Kon Knueppel","status":"out","back":"2027-01-08","game":"","part":"hamstring"},
@@ -125,14 +125,14 @@
 {"id":666969,"team":"NOP","name":"Zion Williamson","status":"out","back":"2027-01-03","game":"2027-01-01","part":"back"},
 {"id":38017705,"team":"LAL","name":"Walker Kessler","status":"out","back":"2027-01-03","game":"2027-01-01","part":"illness"},
 {"id":18,"team":"NYK","name":"OG Anunoby","status":"out","back":"2027-01-03","game":"2027-01-01","part":"toe"},
-{"id":73,"team":"NYK","name":"Jalen Brunson","status":"gtd","back":"2027-01-01","game":"2027-01-01","part":"neck"},
+{"id":73,"team":"NYK","name":"Jalen Brunson","status":"gtd","back":"","game":"2027-01-01","part":"neck"},
 {"id":414,"team":"NYK","name":"Landry Shamet","status":"out","back":"2027-01-03","game":"2027-01-01","part":"calf"},
 {"id":373,"team":"TOR","name":"Jakob Poeltl","status":"gtd","back":"2027-01-02","game":"2027-01-02","part":"rib"},
 {"id":1028264794,"team":"DET","name":"Elijah Harkless","status":"gtd","back":"","game":"2027-01-02","part":""},
 {"id":1028028405,"team":"WAS","name":"Alexandre Sarr","status":"gtd","back":"2027-01-02","game":"2027-01-02","part":"thumb"},
 {"id":666577,"team":"DAL","name":"Daniel Gafford","status":"gtd","back":"2027-01-02","game":"2027-01-02","part":"knee"},
 {"id":666747,"team":"DAL","name":"Caleb Martin","status":"gtd","back":"2027-01-02","game":"2027-01-02","part":"ankle"},
-{"id":81,"team":"PHI","name":"Kentavious Caldwell-Pope","status":"gtd","back":"2027-01-02","game":"2027-01-02","part":"toe"}]},"odds":{"updated":"2026-12-31T23:01:35.807Z","left":482,"list":{"21718401":{"a":1.77,"h":2.08,"p":0.46,"n":25},"21718402":{"a":1.49,"h":2.68,"p":0.357,"n":24},"21718403":{"a":1.17,"h":5.24,"p":0.183,"n":25},"21718404":{"a":2.11,"h":1.74,"p":0.548,"n":25},"21718406":{"a":2.05,"h":1.79,"p":0.534,"n":25}}},"players":{"v":2,"list":[
+{"id":81,"team":"PHI","name":"Kentavious Caldwell-Pope","status":"gtd","back":"2027-01-02","game":"2027-01-02","part":"toe"}]},"odds":{"updated":"2027-01-01T00:01:37.629Z","left":499,"list":{"21718402":{"a":1.49,"h":2.68,"p":0.357,"n":24},"21718403":{"a":1.19,"h":4.82,"p":0.199,"n":25},"21718404":{"a":2.12,"h":1.74,"p":0.549,"n":25},"21718406":{"a":1.88,"h":1.95,"p":0.49,"n":24},"21718411":{"a":6.16,"h":1.09,"p":0.848,"n":7}}},"players":{"v":2,"list":[
 {"id":56677826,"name":"Ausar Thompson","team":"DET","pos":"G-F","gp":32,"tg":32,"last":"2026-12-31","min":944.77,"fgm":148,"fga":280,"m3":1,"a3":8,"ftm":63,"fta":87,"orb":79,"reb":269,"ast":185,"stl":49,"blk":38,"tov":68,"pts":360,"pm":53},
 {"id":101,"name":"John Collins","team":"DET","pos":"F-C","gp":31,"tg":31,"last":"2026-12-27","min":783.19,"fgm":139,"fga":279,"m3":52,"a3":118,"ftm":48,"fta":67,"orb":41,"reb":165,"ast":31,"stl":19,"blk":27,"tov":47,"pts":378,"pm":-26},
 {"id":38017694,"name":"Jalen Duren","team":"DET","pos":"C","gp":4,"tg":4,"last":"2026-12-31","min":71.65,"fgm":16,"fga":32,"m3":2,"a3":3,"ftm":15,"fta":20,"orb":11,"reb":32,"ast":8,"stl":3,"blk":4,"tov":5,"pts":49,"pm":19},
@@ -639,8 +639,6 @@
 {"id":1080636470,"name":"Tyreke Key","team":"TOR","pos":"G","gp":2,"tg":2,"last":"2026-12-31","min":18.08,"fgm":0,"fga":3,"m3":0,"a3":2,"ftm":3,"fta":4,"orb":2,"reb":2,"ast":1,"stl":2,"blk":0,"tov":1,"pts":3,"pm":-17},
 {"id":131,"name":"Donte DiVincenzo","team":"MIN","pos":"G","gp":3,"tg":3,"last":"2027-01-01","min":68.95,"fgm":8,"fga":25,"m3":7,"a3":23,"ftm":1,"fta":4,"orb":1,"reb":6,"ast":10,"stl":4,"blk":2,"tov":7,"pts":24,"pm":-4},
 {"id":1094642691,"name":"Rafael Castro","team":"ATL","pos":"C","gp":1,"tg":1,"last":"2026-12-28","min":4.23,"fgm":1,"fga":1,"m3":0,"a3":0,"ftm":1,"fta":2,"orb":1,"reb":1,"ast":0,"stl":0,"blk":0,"tov":0,"pts":3,"pm":-2}]},"archive":["2026-10","2026-11","2026-12"],"recent":true,"games":[
-{"id":21718291,"time":"2026-12-18T00:00:00.000Z","final":true,"postponed":false,"counts":true,"away":"POR","home":"IND","as":108,"hs":100,"aq":[27,35,21,25],"hq":[16,31,25,28],"ab":[40,84,16,17,12,34,18],"hb":[37,84,10,23,10,25,12]},
-{"id":21718292,"time":"2026-12-18T00:00:00.000Z","final":true,"postponed":false,"counts":true,"away":"DAL","home":"PHI","as":108,"hs":111,"aq":[27,28,30,23],"hq":[25,34,29,23],"ab":[42,91,11,14,19,34,18],"hb":[39,81,13,23,7,24,8]},
 {"id":21718293,"time":"2026-12-18T02:00:00.000Z","final":true,"postponed":false,"counts":true,"away":"ATL","home":"DEN","as":122,"hs":115,"aq":[22,34,35,31],"hq":[36,30,25,24],"ab":[43,98,14,28,18,33,14],"hb":[43,90,11,21,8,35,18]},
 {"id":21718294,"time":"2026-12-19T00:00:00.000Z","final":true,"postponed":false,"counts":true,"away":"OKC","home":"CHA","as":109,"hs":121,"aq":[31,26,29,23],"hq":[25,33,38,25],"ab":[42,88,12,17,12,18,8],"hb":[44,82,23,13,14,30,16]},
 {"id":21718296,"time":"2026-12-19T00:00:00.000Z","final":true,"postponed":false,"counts":true,"away":"NYK","home":"WAS","as":105,"hs":108,"aq":[26,26,23,30],"hq":[35,21,29,23],"ab":[36,82,15,24,11,33,16],"hb":[33,81,16,30,9,31,11]},
