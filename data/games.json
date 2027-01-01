@@ -1,4 +1,4 @@
-{"updated":"2027-01-01T22:05:29.000Z","season":2026,"injuries":{"updated":"2027-01-01T22:05:29.000Z","list":[
+{"updated":"2027-01-01T22:15:30.593Z","season":2026,"injuries":{"updated":"2027-01-01T22:15:30.593Z","list":[
 {"id":1091477603,"team":"ATL","name":"Henri Veesaar","status":"season","back":"","game":"2027-01-03","part":"nose"},
 {"id":56677806,"team":"ATL","name":"Mouhamed Gueye","status":"out","back":"2027-01-12","game":"2027-01-03","part":"foot"},
 {"id":1057263194,"team":"CHA","name":"Kon Knueppel","status":"out","back":"2027-01-08","game":"2027-01-03","part":"hamstring"},
@@ -67,7 +67,7 @@
 {"id":56677866,"team":"SAC","name":"Leaky Black","status":"out","back":"2027-01-09","game":"","part":"foot"},
 {"id":1091465199,"team":"DAL","name":"Tobi Lawal","status":"out","back":"2027-01-03","game":"2027-01-02","part":"ankle"},
 {"id":666956,"team":"CHA","name":"Coby White","status":"out","back":"2027-01-08","game":"2027-01-03","part":"groin"},
-{"id":17896031,"team":"MIN","name":"Nah'Shon Hyland","status":"out","back":"2027-01-03","game":"2027-01-03","part":"ankle"},
+{"id":17896031,"team":"MIN","name":"Nah'Shon Hyland","status":"out","back":"2027-01-06","game":"2027-01-03","part":"ankle"},
 {"id":17553979,"team":"MIN","name":"Jonathan Kuminga","status":"out","back":"2027-01-28","game":"2027-01-03","part":"shoulder"},
 {"id":1028255289,"team":"DEN","name":"Spencer Jones","status":"out","back":"2027-01-06","game":"","part":"thumb"},
 {"id":666609,"team":"DEN","name":"Rui Hachimura","status":"out","back":"2027-01-03","game":"","part":"illness"},
