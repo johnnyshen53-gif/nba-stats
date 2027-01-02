@@ -36,6 +36,7 @@ jobs:
         env:
           BALLDONTLIE_API_KEY: ${{ secrets.BALLDONTLIE_API_KEY }}
           ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
+          DATABALLR_API_KEY: ${{ secrets.DATABALLR_API_KEY }}
       - name: 存下資料
         run: |
           git config user.name "github-actions[bot]"
