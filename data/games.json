@@ -1,4 +1,4 @@
-{"updated":"2027-01-02T02:00:46.769Z","season":2026,"injuries":{"updated":"2027-01-02T01:40:29.879Z","list":[
+{"updated":"2027-01-02T02:30:46.454Z","season":2026,"injuries":{"updated":"2027-01-02T01:40:29.879Z","list":[
 {"id":1091477603,"team":"ATL","name":"Henri Veesaar","status":"season","back":"","game":"2027-01-03","part":"nose"},
 {"id":56677806,"team":"ATL","name":"Mouhamed Gueye","status":"out","back":"2027-01-12","game":"2027-01-03","part":"foot"},
 {"id":1057263194,"team":"CHA","name":"Kon Knueppel","status":"out","back":"2027-01-08","game":"2027-01-03","part":"hamstring"},
@@ -765,7 +765,7 @@
 {"id":21718409,"time":"2027-01-02T00:30:00.000Z","final":false,"postponed":false,"counts":true,"away":"LAC","home":"TOR","o":{"a":4.04,"h":1.25,"p":0.764,"n":25,"at":"2027-01-02T00:01:33.282Z"}},
 {"id":21718410,"time":"2027-01-02T01:00:00.000Z","final":false,"postponed":false,"counts":true,"away":"PHI","home":"MIL","o":{"a":1.17,"h":5.09,"p":0.187,"n":25,"at":"2027-01-02T00:01:33.282Z"}},
 {"id":21718411,"time":"2027-01-02T01:30:00.000Z","final":false,"postponed":false,"counts":true,"away":"DAL","home":"HOU","o":{"a":6.19,"h":1.13,"p":0.845,"n":25,"at":"2027-01-02T01:01:26.779Z"}},
-{"id":21718412,"time":"2027-01-02T02:30:00.000Z","final":false,"postponed":false,"counts":true,"away":"BOS","home":"UTA"},
+{"id":21718412,"time":"2027-01-02T02:30:00.000Z","final":false,"postponed":false,"counts":true,"away":"BOS","home":"UTA","o":{"a":1.29,"h":3.67,"p":0.261,"n":25,"at":"2027-01-02T02:01:24.839Z"}},
 {"id":21718413,"time":"2027-01-02T18:00:00.000Z","final":false,"postponed":false,"counts":true,"away":"CLE","home":"CHA"},
 {"id":21718415,"time":"2027-01-02T22:00:00.000Z","final":false,"postponed":false,"counts":true,"away":"NYK","home":"DEN"},
 {"id":21718416,"time":"2027-01-03T00:00:00.000Z","final":false,"postponed":false,"counts":true,"away":"MIN","home":"IND"},
