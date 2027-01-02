@@ -377,44 +377,6 @@ export function slipNeed(legs) {
 export const sameName = (a, b) => plain(a) === plain(b);
 export const plain = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\b(jr|sr|ii|iii|iv)\b\.?/g, '').replace(/[^a-z]/g, '');
 export const TRADED = /^已交易/; // 傷勢寫「已交易」的是離隊紀錄，不跟自動名單比對
-export const feedKey = (f) => `${f.status}|${f.back}|${f.game || ''}`;
-export const findFeed = (feed, x) => TRADED.test(x.reason || '') ? undefined : feed.find((f) => f.team === x.team && sameName(f.name, x.name)) || feed.find((f) => sameName(f.name, x.name));
-
-const nextDay = (day, n = 1) => new Date(Date.parse(day) + n * 864e5).toISOString().slice(0, 10);
-
-// 自動名單多半只說「這一場打不打」（f.game），沒有復出日，所以不能拿空白蓋掉自己填的復出日：
-// - 本來存疑或已復出、現在確定不打：先當作只缺這一場
-// - 復出日已到、但這場還是不打：復出日順延到這場的隔天
-// - 其他情況：保留原本的復出日；「本季報銷」不會被改回一般缺陣
-// 只有自動名單「有變動」時才套用，自己改過的內容會留到下一次有新消息
-// fed：上次套用的內容；lost：從哪天起不在名單裡；gone：連續 3 天不在名單（可能已復出，不扣分）
-const LOST_DAYS = 3; // 官方報告在兩場之間可能暫時沒有這個人，所以等幾天再判斷
-export function syncHurt(hurt, feed, today) {
-  if (feed.length < 10) return { list: hurt, changed: false }; // 名單少得不合理，先不動
-  let changed = false;
-  const list = hurt.map((x) => {
-    const f = findFeed(feed, x), y = { ...x };
-    if (!f) {
-      if (!x.fed || x.gone) return x;
-      y.lost ??= today;
-      if (today >= nextDay(y.lost, LOST_DAYS)) { y.gone = true; delete y.lost; y.updated = today; }
-    } else {
-      delete y.lost; delete y.gone; y.updated = today;
-      if (f.team !== x.team) Object.assign(y, { team: f.team, gp: 0 }); // 換隊了，新球隊的成績裡沒有他
-      if (x.gone || x.fed !== feedKey(f)) {
-        y.fed = feedKey(f);
-        const fresh = x.gone || (x.status === 'gtd' && f.status !== 'gtd');
-        if (x.status !== 'season' || x.gone) y.status = f.status;
-        if (fresh && (x.gone || !x.since || (x.back && x.back <= today))) y.since = f.game || today;
-        if (f.back) y.back = f.back;
-        else if (f.status === 'out' && (fresh || (x.back && x.back <= (f.game || today)))) y.back = nextDay(f.game || today);
-      }
-    }
-    if (JSON.stringify(y) === JSON.stringify(x)) return x;
-    changed = true; return y;
-  });
-  return { list, changed };
-}
 
 // 用球員數據自動填傷兵名單的平均分鐘、本季出賽場數、開始缺陣日。DPM 沒有來源，保留自己填的
 const byName = (players) => { const m = new Map(); for (const p of players) { const k = plain(p.name); m.set(k, [...(m.get(k) || []), p]); } return m; };

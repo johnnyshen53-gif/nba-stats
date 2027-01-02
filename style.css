@@ -181,19 +181,10 @@ tbody .team { display: inline-flex; align-items: center; min-height: 43px; }
 .left { justify-content: flex-start; flex-wrap: wrap; margin: 6px 0; }
 .srow details { text-align: left; }
 
-.hform { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px 16px; }
-.hform label { display: flex; flex-direction: column; gap: 4px; font-weight: 500; }
-.hform input, .hform select { width: 100%; height: 44px; padding: 0 10px; border: 1px solid #8496B2; border-radius: 6px; background: #fff; }
-.hform label small { color: var(--mute); font-weight: 400; }
-.hform .row, .hform > p { grid-column: 1 / -1; margin: 0; }
 .paste summary { min-height: 44px; display: flex; align-items: center; color: var(--blue); font-weight: 500; text-decoration: underline; cursor: pointer; }
 .paste textarea { width: 100%; margin: 6px 0; padding: 10px; border: 1px solid #8496B2; border-radius: 6px; font: inherit; }
 .paste .check { display: flex; align-items: center; gap: 8px; min-height: 44px; }
 .paste .check input { width: 20px; height: 20px; }
-.hurt { min-width: 860px; }
-.hurt td, .hurt tbody th { padding-top: 8px; padding-bottom: 8px; line-height: 1.4; }
-.hurt small { color: var(--mute); }
-.hurt .neg { color: #9A4A00; }
 .hurts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .hurts ul { margin: 4px 0 8px; padding-left: 20px; }
 
@@ -251,12 +242,10 @@ tbody .team { display: inline-flex; align-items: center; min-height: 43px; }
   .body, .metrics { padding-left: 16px; padding-right: 16px; }
   .side { padding: 16px; }
 }
-.others summary { min-height: 44px; display: flex; align-items: center; color: var(--blue); font-weight: 500; text-decoration: underline; cursor: pointer; }
 .others .teams2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 12px 28px; }
 .others h3 { margin: 8px 0 2px; }
 .others ul { list-style: none; margin: 0; padding: 0; }
 .others li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 4px 0; border-bottom: 1px solid #E3E9F2; }
-.others li button { flex: none; min-height: 44px; }
 .plform { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px 16px; align-items: end; }
 .plform label { display: flex; flex-direction: column; gap: 4px; font-weight: 500; }
 .plform input[type=search], .plform select { width: 100%; height: 44px; padding: 0 10px; border: 1px solid #8496B2; border-radius: 6px; background: #fff; }
