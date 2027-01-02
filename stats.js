@@ -352,6 +352,49 @@ export function reflected(missed, played, gp) {
 // 換成傷兵單項分：讓「少 1 分」對總分的影響，和淨效率項目差 1 分時相同（1/4 × 35% ÷ 20%）
 export const injuryScore = (lossAway, lossHome) => clamp(5 + (lossHome - lossAway) / 4 * WEIGHTS.net / WEIGHTS.injury);
 
+// ---- 自動傷兵名單怎麼扣分：網頁和更新程式（存賽前紀錄）共用，兩邊才會算出一樣的數字 ----
+const nextDay = (day) => new Date(Date.parse(day) + 864e5).toISOString().slice(0, 10);
+// 編號用負數，以前存的換算器紀錄靠它對到人。reason：把受傷部位換成中文的函式，只有網頁要用
+export const autoRoster = (feed, players, games, reason = () => '') => fillHurt(feed.filter((f) => TEAMS[f.team]).map((f) => ({ id: -f.id, team: f.team, name: f.name, reason: reason(f.part), status: f.status, since: '', back: f.back || (f.game && f.status === 'out' ? nextDay(f.game) : '') })), players, games).list;
+export const outOn = (x, day) => x.status !== 'gtd' && day >= (x.since || '') && (x.status === 'season' || !x.back || day < x.back);
+// x 要先填好 DPM 和分鐘。full：少幾分；left：扣掉球隊成績已經反映的部分
+export function lossFor(x, games) {
+  const done = games.filter((g) => g.final && g.counts && !g.postponed && (g.away === x.team || g.home === x.team));
+  const missed = x.since ? done.filter((g) => dayOf(g.time) >= x.since).length : null; // 不知道從哪天開始缺，就不打折
+  const full = outLoss([x], x.team);
+  return { full, left: full * (1 - reflected(missed || 0, done.length, x.gp)), missed };
+}
+
+// ---- 算進傷兵後的勝率 ----
+// 預期分差每 1 分約等於 19 點實力分：拿 2023–24 到 2025–26 三季 3,226 場（兩隊都打滿 10 場後）的實力分差對實際分差做迴歸，
+// 三季分別是 20.4、18.8、18.0。只是換算，沒有驗證加進傷兵會比較準，所以原本的勝率照舊，兩個並排、存起來比較
+const PER_POINT = 19;
+export const injuryOdds = (p, lossAway, lossHome) => chanceOf(400 * Math.log10(p / (1 - p)) + PER_POINT * (lossAway - lossHome));
+
+// 快開打的比賽，算出兩種主隊勝率：p 原本的、q 算進傷兵後的（只留到百分之一）、at 計算時間
+// 傷兵名單說的是現在，太遠的比賽不準，所以只算三天內。home 來自 buildPredictions；dpm 是自動抓的，沒有的人用估計值
+const SOON = 3 * 864e5;
+export function pregameOdds(games, { home, feed, players, dpm = [], now }) {
+  const find = playerFinder(players), real = dpmFinder(dpm), guess = estimateDpm(players, games), out = new Map();
+  const list = autoRoster(feed, players, games).map((x) => ({ ...x, dpm: real(x)?.dpm ?? guess.get(find(x)?.id) })).map((x) => ({ x, left: lossFor(x, games).left }));
+  const loss = (id, day) => sum(list.filter(({ x }) => x.team === id && outOn(x, day)).map((k) => k.left));
+  for (const g of games) {
+    const start = Date.parse(g.time), p = home.get(g.id);
+    if (g.final || g.postponed || p == null || start <= now || start > now + SOON) continue;
+    const day = dayOf(g.time), q = injuryOdds(p, loss(g.away, day), loss(g.home, day));
+    out.set(g.id, { p: Math.round(p * 1000) / 1000, q: Math.round(q * 100) / 100, at: new Date(now).toISOString() });
+  }
+  return out;
+}
+
+// 比較兩種勝率準不準。hit：猜對幾場；miss：平均誤差分數（勝率和結果差距的平方，越低越準）；flips：兩種看好不同隊的場數
+export function compareOdds(games) {
+  const list = games.filter((g) => g.final && g.w), win = (g) => g.hs > g.as;
+  const plain = (g) => g.w.p > 0.5, hurt = (g) => g.w.q === 0.5 ? plain(g) : g.w.q > 0.5; // 剛好 50% 就沿用原本看好的隊
+  const score = (pick, key) => ({ hit: list.filter((g) => pick(g) === win(g)).length, miss: list.length ? sum(list.map((g) => (g.w[key] - (win(g) ? 1 : 0)) ** 2)) / list.length : null });
+  return { n: list.length, flips: list.filter((g) => plain(g) !== hurt(g)).length, plain: score(plain, 'p'), hurt: score(hurt, 'q') };
+}
+
 // 模擬投注結算：單場是一場，過關是 legs 裡的每一場都要猜對
 // 贏拿回 下注 × 賠率（過關是各場賠率相乘），任何一場輸就是 0；延期的那場賠率算 1，全部延期等於退回本金；還沒分出結果回傳 null
 export const legsOf = (bet) => bet.legs || [bet];

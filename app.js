@@ -1,5 +1,5 @@
 // 畫面：讀 data/games.json，依照「目前選了什麼」（state）重畫頁面
-import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, powerTable, withWithout, FEW, watchScore, starList, STARS, projectSeason, firstRound, formList, HOT, restSchedule, SEASON, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, reflected, settle, legsOf, slipNeed, sameName, TRADED, fillHurt, playerFinder, estimateDpm, readDpms, addDpms, dpmFinder, shortNames, timeLeft, winNow, winPath } from './stats.js?v=61';
+import { TEAMS, IDS, nameOf, colorOf, sum, dayOf, buildStats, standings, buildPredictions, powerTable, withWithout, FEW, watchScore, starList, STARS, projectSeason, firstRound, formList, HOT, restSchedule, SEASON, TOSS_UP, sheetScore, sheetRecord, restScore, courtScore, FACTORS, WEIGHTS, outLoss, injuryScore, autoRoster, outOn, lossFor, compareOdds, settle, legsOf, slipNeed, sameName, TRADED, playerFinder, estimateDpm, readDpms, addDpms, dpmFinder, shortNames, timeLeft, winNow, winPath } from './stats.js?v=62';
 
 const FAV = 'nba-favs';
 const app = document.getElementById('app');
@@ -57,9 +57,25 @@ function mark(g) {
   return `<span class="mark ${ok ? 'ok' : 'miss'}"><b>${ok ? '✓ 猜對' : '✗ 猜錯'}</b> 賽前看好${nameOf(f.pick)} ${f.top}%${f.toss ? '（五五波）' : ''}</span>`;
 }
 
+// 算進傷兵後的勝率：更新程式算好放在 g.w，開打後固定不動。整季比賽到齊前，原本的勝率還不準，先不並排
+function withHurt(g) {
+  if (!whole || !g.w || !forecast(g)) return null;
+  const h = Math.round(g.w.q * 100);
+  return { h, a: 100 - h, top: Math.max(h, 100 - h), pick: h === 50 ? null : h > 50 ? g.home : g.away };
+}
 function forecastBox(g) {
-  const f = forecast(g);
+  const f = forecast(g), w = withHurt(g);
   if (!f) return '';
+  if (w) {
+    const row = (name, x) => `<div class="duo"><h4>${name}</h4><div class="odds"><span><b>${nameOf(g.away)}</b> ${x.a}%</span><span>${x.h}% <b>${nameOf(g.home)}</b></span></div>
+      <div class="oddsbar" aria-hidden="true"><i style="width:${x.a}%;background:${colorOf(g.away)}"></i><i style="width:${x.h}%;background:${colorOf(g.home)}"></i></div></div>`;
+    const begun = Date.now() >= Date.parse(g.time), up = w.h - f.h, gain = up > 0 ? g.home : g.away;
+    const cut = begun ? '' : [g.away, g.home].map((id) => [id, teamLoss(g, id)]).filter(([, v]) => v >= 0.05).map(([id, v]) => `${nameOf(id)}約再少 ${v.toFixed(1)} 分`).join('、');
+    const say = Math.abs(up) < 1 ? '算進傷兵後幾乎沒變。' : `算進傷兵後，${nameOf(gain)}的勝率多 ${Math.abs(up)} 個百分點${w.pick && w.pick !== f.pick ? `，變成看好${nameOf(w.pick)}` : ''}。`;
+    return `<div class="duos"><h3>賽前預測勝率</h3>${row('原本的', f)}${row('算進傷兵後', w)}
+      <p>${say}${cut ? `缺陣的影響：${cut}。` : ''}</p>
+      <p class="hint">原本的只看過去比分、主客場和是否連兩天出賽。算進傷兵後，是把缺陣球員讓球隊少的分數換成勝率，每 1 分最多約 2.7 個百分點；球隊近期戰績已經反映的部分不重複扣，出賽存疑的人也不扣。哪個比較準還在累積比賽，「看好誰」和投注計算都維持用原本的。${short(dayOf(g.w.at))} ${clock(g.w.at)} 計算${begun ? '（開賽前最後一次）' : ''}。${credit()}</p></div>`;
+  }
   return `<div><h3>賽前預測勝率</h3><div class="odds"><span><b>${nameOf(g.away)}</b> ${f.a}%</span><span>${f.h}% <b>${nameOf(g.home)}</b></span></div>
     <div class="oddsbar" aria-hidden="true"><i style="width:${f.a}%;background:${colorOf(g.away)}"></i><i style="width:${f.h}%;background:${colorOf(g.home)}"></i></div>
     <p class="hint">${f.toss ? '五五波，兩隊差距很小。' : `看好${nameOf(f.pick)}。`}依過去比分、主客場和是否連兩天出賽計算，不含傷兵與輪休。</p></div>`;
@@ -116,18 +132,14 @@ const known = (x) => {
 };
 // 自動名單整理成計算用的格式（編號用負數，以前存的換算器紀錄靠它對到人）
 let rosterList = null;
-const roster = () => rosterList ??= fillHurt(feed().filter((f) => TEAMS[f.team]).map((f) => ({ id: -f.id, team: f.team, name: f.name, reason: partText(f.part), status: f.status, since: '', back: f.back || (f.game && f.status === 'out' ? shift(f.game, 1) : '') })), players(), games).list;
+const roster = () => rosterList ??= autoRoster(feed(), players(), games, partText);
 const saveHurt = () => { try { localStorage.setItem(HURT, JSON.stringify(hurt)); } catch {} autoSave(); };
 addEventListener('storage', (e) => { if (e.key === HURT) { hurt = readHurt(); render(); } });
-const plays = (g, id) => (g.away === id || g.home === id) && !g.postponed;
-const outOn = (x, day) => x.status !== 'gtd' && day >= (x.since || '') && (x.status === 'season' || !x.back || day < x.back);
 
 // 這名球員讓球隊再少幾分：扣掉球隊成績已經反映的部分；沒填 DPM 或分鐘就不計分
 function lossOf(raw) {
   const x = known(raw);
-  const done = games.filter((g) => g.final && g.counts && plays(g, x.team));
-  const missed = x.since ? done.filter((g) => dayOf(g.time) >= x.since).length : null; // 不知道從哪天開始缺，就不打折
-  return { full: outLoss([x], x.team), left: outLoss([x], x.team) * (1 - reflected(missed || 0, done.length, x.gp)), missed, guess: x.guess, dpm: x.dpm, min: x.min, day: x.day, auto: x.auto, own: x.own };
+  return { ...lossFor(x, games), guess: x.guess, dpm: x.dpm, min: x.min, day: x.day, auto: x.auto, own: x.own };
 }
 const hurtFor = (g, id) => roster().filter((x) => x.team === id && outOn(x, dayOf(g.time)));
 const teamLoss = (g, id) => sum(hurtFor(g, id).map((x) => lossOf(x).left));
@@ -574,11 +586,21 @@ function betsPage(real) { // 模擬頁和真錢頁用同一個版面，但只拿
     <p class="foot">紀錄存在這個瀏覽器，換裝置時請用匯出和匯入搬過去。過關的每一場都要猜對才算贏，延期的那場賠率算 1。${real ? '填錯了就按「刪除」再重記一次。' : '開賽後不能補下或取消。'}比賽打完後，下一次更新就會自動結算。未滿 18 歲不得購買運動彩券。</p>`;
 }
 
+// 原本的勝率和算進傷兵後的勝率，哪個比較準。只用開賽前存下來的數字，不會事後重算
+const ENOUGH = 100;
+function versus() {
+  const c = compareOdds(games), row = (name, x) => `<tr><th scope="row">${name}</th><td>${x.hit} 場</td><td>${pct(x.hit / c.n)}</td><td>${x.miss.toFixed(3)}</td></tr>`;
+  const head = '<section><h2>算進傷兵有比較準嗎</h2>';
+  if (!whole || !c.n) return `${head}<p class="note">${historyFailed ? '舊比賽沒有載入，請重新整理再看。' : '從 2027/1/2 開始記錄每場開賽前的兩種勝率，有比賽打完就會出現比較。'}</p></section>`;
+  return `${head}<div class="card scroll"><table><thead><tr><th scope="col">${c.n} 場</th><th scope="col">猜對</th><th scope="col">猜對率</th><th scope="col">誤差分數</th></tr></thead><tbody>${row('原本的', c.plain)}${row('算進傷兵後', c.hurt)}</tbody></table></div>
+    <p class="foot gap">誤差分數越低越準，全部猜 50% 是 0.250。兩種看好不同隊的有 ${c.flips} 場。${c.n < ENOUGH ? `<b>還不到 ${ENOUGH} 場，差距可能只是運氣，先不要下結論。</b>` : '差距很小時，仍可能只是運氣。'}</p></section>`;
+}
+
 function scoreboard() {
   const tile = (name, [hit, n]) => `<div class="card tile"><span>${name}</span><strong>${n ? pct(hit / n) : '累積中'}</strong><small>${n ? `${n} 場猜對 ${hit} 場` : ''}</small></div>`;
   const s = pred.score;
   return `<section><h2>預測成績單</h2><div class="tiles three">${tile('本季全部', s.all)}${tile('有把握（勝率 60% 以上）', s.sure)}${tile('五五波（不到 60%）', s.toss)}</div>
-    <p class="foot gap">每場都只用開賽前的比分來猜，從兩隊各打滿 10 場後開始計算。僅供看球參考，請勿用於下注。</p></section>`;
+    <p class="foot gap">每場都只用開賽前的比分來猜，從兩隊各打滿 10 場後開始計算。僅供看球參考，請勿用於下注。</p></section>${versus()}`;
 }
 
 function mine() {
@@ -675,11 +697,11 @@ function market(g) {
 }
 const marketLine = (g) => { const m = !g.final && market(g); return m ? `<span class="mark">國際賠率 ${nameOf(g.away)} <b class="num">${m.a.toFixed(2)}</b>${nameOf(g.home)} <b class="num">${m.h.toFixed(2)}</b></span>` : ''; };
 function marketBox(g) {
-  const m = market(g), f = forecast(g);
+  const m = market(g), f = forecast(g), w = withHurt(g);
   if (!m) return '';
   const fav = m.p >= 0.5 ? g.home : g.away, top = Math.max(m.h100, m.a100);
   const ours = f && (fav === g.home ? f.h : f.a), gap = f && ours - top;
-  const compare = !f ? '' : Math.abs(gap) < 5 ? `和本站預測差不多（本站 ${ours}%）。` : `本站預測${nameOf(fav)} ${ours}%，比市場${gap > 0 ? '高' : '低'} ${Math.abs(gap)} 個百分點，可能是傷兵等本站沒算進去的因素，也可能是本站估錯。`;
+  const compare = !f ? '' : Math.abs(gap) < 5 ? `和本站預測差不多（本站 ${ours}%）。` : `本站預測${nameOf(fav)} ${ours}%，比市場${gap > 0 ? '高' : '低'} ${Math.abs(gap)} 個百分點${w ? '；' : '，'}${w ? `算進傷兵後是 ${fav === g.home ? w.h : w.a}%。` : '可能是傷兵等本站沒算進去的因素，也可能是本站估錯。'}`;
   const side = (id, o, w) => `<span><b>${nameOf(id)}</b> ${o.toFixed(2)}<small>換算勝率 ${w}%</small></span>`;
   return `<div class="market"><h3>國際平均賠率</h3><div class="odds">${side(g.away, m.a, m.a100)}${side(g.home, m.h, m.h100)}</div>
     <p>${top <= 52 ? '市場認為兩隊勢均力敵。' : `市場看好${nameOf(fav)}（${top}%）。`}${compare}</p>

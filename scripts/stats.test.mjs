@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { settle, buildPredictions, powerTable, withWithout, watchScore, starList, buildStats, projectSeason, seriesWin, firstRound, formList, shortNames, IDS } from '../stats.js';
+import { settle, buildPredictions, powerTable, withWithout, watchScore, starList, buildStats, projectSeason, seriesWin, firstRound, formList, shortNames, IDS, injuryOdds, pregameOdds, compareOdds } from '../stats.js';
 
 const completed = { id: 101, home: 'BOS', away: 'NYK', hs: 112, as: 105, final: true };
 const pending = { id: 102, home: 'BOS', away: 'NYK', final: false };
@@ -132,4 +132,38 @@ test('手機版短名：只留名；同名加姓的字母到分得出來；縮�
   assert.deepEqual(out('Anthony Davis', 'Anthony Gill', 'Trae Young'), ['Anthony D.', 'Anthony G.', 'Trae']);
   assert.deepEqual(out('Jalen Williams', 'Jalen Wilson'), ['Jalen Will.', 'Jalen Wils.']);
   assert.deepEqual(out('Gary Payton', 'Gary Payton II'), ['Gary Payton', 'Gary Payton II']);
+});
+
+test('算進傷兵後的勝率：缺人較多的一隊下降，兩隊一樣就不變', () => {
+  assert.equal(injuryOdds(0.5, 2, 2), 0.5);
+  assert.ok(Math.abs(injuryOdds(0.5, 0, 5) - 0.366) < 0.005); // 主隊少 5 分
+  assert.ok(Math.abs(injuryOdds(0.5, 5, 0) - 0.634) < 0.005);
+  assert.ok(injuryOdds(0.95, 0, 30) > 0 && injuryOdds(0.95, 30, 0) < 1);
+});
+
+test('開賽前的兩種勝率：只算三天內還沒開打的比賽，出賽存疑不扣分', () => {
+  const now = Date.parse('2027-01-02T04:00:00Z');
+  const g = (id, hours) => ({ id, time: new Date(now + hours * 36e5).toISOString(), away: 'NYK', home: 'BOS', counts: true });
+  const games = [g(1, -1), g(2, 5), g(3, 100)], players = [{ id: 7, name: 'Big Star', team: 'BOS', gp: 30, tg: 30, min: 1080, last: '2026-12-30' }];
+  const home = new Map([[1, 0.6], [2, 0.6], [3, 0.6]]), feed = (status) => [{ id: 7, team: 'BOS', name: 'Big Star', status, back: '', game: '' }];
+  const run = (status) => pregameOdds(games, { home, feed: feed(status), players, dpm: [{ name: 'Big Star', team: 'BOS', dpm: 6 }], now });
+  assert.deepEqual([...run('out').keys()], [2]);
+  const w = run('out').get(2);
+  assert.equal(w.p, 0.6);
+  assert.equal(w.q, Math.round(injuryOdds(0.6, 0, 6) * 100) / 100); // (6 + 2) × 36 ÷ 48 = 6 分
+  assert.equal(w.at, new Date(now).toISOString());
+  assert.equal(run('gtd').get(2).q, 0.6);
+});
+
+test('比較兩種勝率：只算打完而且有賽前紀錄的比賽', () => {
+  const games = [
+    { final: true, hs: 100, as: 90, w: { p: 0.4, q: 0.6 } },
+    { final: true, hs: 90, as: 100, w: { p: 0.7, q: 0.5 } }, // 剛好 50% 時沿用原本看好的隊
+    { final: true, hs: 90, as: 100 }, { final: false, w: { p: 0.5, q: 0.5 } },
+  ];
+  const r = compareOdds(games);
+  assert.equal(r.n, 2);
+  assert.equal(r.flips, 1);
+  assert.deepEqual([r.plain.hit, r.hurt.hit], [0, 1]);
+  assert.ok(Math.abs(r.plain.miss - (0.36 + 0.49) / 2) < 1e-9 && Math.abs(r.hurt.miss - (0.16 + 0.25) / 2) < 1e-9);
 });

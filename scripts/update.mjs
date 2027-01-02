@@ -4,7 +4,8 @@ import { readFile, writeFile, mkdir, rename, readdir, rm } from 'node:fs/promise
 import { updateOdds, keepPregame } from './odds.mjs';
 import { buildLogs, saveLogs } from './player-log.mjs';
 import { updateBio } from './bio.mjs';
-import { updateDpm } from './dpm.mjs';
+import { updateDpm, lastSite } from './dpm.mjs';
+import { buildPredictions, pregameOdds } from '../stats.js';
 
 const KEY = process.env.BALLDONTLIE_API_KEY;
 const BASE = process.env.API_BASE || 'https://api.balldontlie.io/v1';
@@ -349,6 +350,23 @@ const odds = await updateOdds(old?.odds, list, { key: process.env.ODDS_API_KEY, 
 // 傷兵的 DPM 只進部署網站：Databallr 不允許公開存下來的副本，所以不能放進下面的 payload
 const dpm = await updateDpm(injuries?.list, { key: process.env.DATABALLR_API_KEY, season, now: now.getTime(), base: process.env.DATABALLR_API_BASE, site: process.env.SITE_BASE });
 
+// ---- 兩種賽前勝率（g.w）：原本的、算進傷兵後的。開打前每次重算、只放部署網站；開打後固定不動並存進 repo，之後才能比較哪個準 ----
+// 只存勝率，不存球員的 DPM。賽後不能重算，因為那時的傷兵名單已經不是賽前的樣子
+async function addWinOdds() {
+  const t = now.getTime(), started = list.filter((g) => !g.postponed && Date.parse(g.time) <= t), saved = new Map(old?.season === season ? old.games.map((g) => [g.id, g.w]) : []);
+  for (const g of started) if (saved.get(g.id)) g.w = saved.get(g.id);
+  const miss = started.filter((g) => !g.w && t - Date.parse(g.time) < 864e5); // 剛開打：最後一次的賽前勝率只在目前的網站上
+  if (miss.length) {
+    const last = new Map(((await lastSite(process.env.SITE_BASE, t))?.games || []).map((g) => [g.id, g.w]));
+    for (const g of miss) { const w = last.get(g.id); if (w && Date.parse(w.at) < Date.parse(g.time)) g.w = w; }
+  }
+  if (!injuries?.list?.length || !players) return; // 沒有傷兵名單就不算，免得把「沒資料」當成「沒人受傷」
+  const soon = pregameOdds(list, { home: buildPredictions(list).home, feed: injuries.list, players: players.list, dpm: dpm?.list, now: t });
+  for (const g of list) if (soon.has(g.id)) g.w = soon.get(g.id);
+  console.log(`算進傷兵後的勝率：${soon.size} 場未開打，已存 ${list.filter((g) => g.w).length - soon.size} 場賽前紀錄`);
+}
+try { await addWinOdds(); } catch (e) { console.log(`算進傷兵後的勝率這次沒算出來：${e.message}`); } // 不能擋住比分更新
+
 // 即時比分只進部署網站、不進 repo：每 5 分鐘更新時 live 一直變，寫進 data 會讓 git history 膨脹。
 // repo 版 data/games.json 不含 live 和 lb（進行中的球員數據），且內容（不含 updated 時間）沒變時完全不重寫，commit 回到一天幾次；
 // 網站版寫 _site/data/games-live.json（workflow 的 cp -R data/. _site/data/ 不會刪它，前端優先讀它，
@@ -364,7 +382,7 @@ const recentList = players ? players.list.filter((p) => p.r?.length).map((p) => 
 // 傷兵名單沒變就沿用舊的（含舊 updated），避免時間戳造成無意義的 diff
 const sameInjuries = injuries && old?.injuries && JSON.stringify(injuries.list) === JSON.stringify(old.injuries.list);
 const repoInjuries = sameInjuries ? old.injuries : injuries;
-const payload = { season, injuries: repoInjuries, odds, players: slimPlayers, archive: months, recent: recentList.length > 0, games: list.filter((g) => !isArchived(g)).map(({ live, lb, ...g }) => g) };
+const payload = { season, injuries: repoInjuries, odds, players: slimPlayers, archive: months, recent: recentList.length > 0, games: list.filter((g) => !isArchived(g)).map(({ live, lb, w, ...g }) => w && Date.parse(g.time) <= now.getTime() ? { ...g, w } : g) };
 const unchanged = oldMain && JSON.stringify(payload) === JSON.stringify({ season: oldMain.season, injuries: oldMain.injuries, odds: oldMain.odds, players: oldMain.players, archive: oldMain.archive, recent: oldMain.recent, games: oldMain.games });
 await mkdir(new URL('../data/', import.meta.url), { recursive: true });
 if (unchanged) console.log('repo 資料沒變，不重寫 data/games.json');

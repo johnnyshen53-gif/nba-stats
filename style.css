@@ -141,6 +141,7 @@ tbody .team { display: inline-flex; align-items: center; min-height: 43px; }
 .odds { display: flex; justify-content: space-between; gap: 16px; font-size: 18px; font-variant-numeric: tabular-nums; }
 .oddsbar { display: flex; gap: 4px; height: 18px; margin: 6px 0 10px; }
 .oddsbar i { min-width: 4px; }
+.duo h4 { margin: 10px 0 2px; font-size: 14px; font-weight: 600; color: var(--mute); }
 .hint { color: var(--mute); font-size: 15px; }
 .market .odds { margin-bottom: 8px; }
 .market small { display: block; color: var(--mute); font-size: 15px; }

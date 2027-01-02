@@ -25,10 +25,10 @@ export function pickDpm(rows, hurt, year) {
 }
 
 // 更新程式每次都在全新的機器上跑，又不能把 DPM 存進 GitHub，所以從目前網站讀回上一次的
-async function lastDpm(site, now) {
+export async function lastSite(site, now) {
   try {
-    const res = await fetch(new URL(`data/games-live.json?t=${now}`, site), { signal: AbortSignal.timeout(20000) });
-    return res.ok ? (await res.json()).dpm : undefined;
+    const res = await fetch(new URL(`data/games-live.json?t=${now}`, site || SITE), { signal: AbortSignal.timeout(20000) });
+    return res.ok ? await res.json() : undefined;
   } catch { return undefined; }
 }
 
@@ -36,7 +36,7 @@ export async function updateDpm(hurt, { key, season, now = Date.now(), base, sit
   key = key?.trim();
   if (!key) { console.log('Databallr DPM：沒有設定 DATABALLR_API_KEY，略過'); return undefined; }
   if (!hurt?.length) return undefined;
-  const last = await lastDpm(site || SITE, now), here = new Set(hurt.map((x) => plain(x.name)));
+  const last = (await lastSite(site, now))?.dpm, here = new Set(hurt.map((x) => plain(x.name)));
   const old = last?.season === season && Array.isArray(last.list) ? { ...last, list: last.list.filter((x) => here.has(plain(x.name))) } : undefined;
   if (old?.v === RULE && now - Date.parse(old.updated) < GAP) { console.log('Databallr DPM：還沒到下次抓取時間，沿用上次的'); return old; }
   try {
