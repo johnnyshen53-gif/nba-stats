@@ -375,7 +375,7 @@ export function slipNeed(legs) {
 // ---- 自動傷兵名單（BALLDONTLIE）和自己填的名單合併 ----
 // 比對名字時忽略重音符號、大小寫和 Jr.、III 這類字尾
 export const sameName = (a, b) => plain(a) === plain(b);
-const plain = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\b(jr|sr|ii|iii|iv)\b\.?/g, '').replace(/[^a-z]/g, '');
+export const plain = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\b(jr|sr|ii|iii|iv)\b\.?/g, '').replace(/[^a-z]/g, '');
 export const TRADED = /^已交易/; // 傷勢寫「已交易」的是離隊紀錄，不跟自動名單比對
 export const feedKey = (f) => `${f.status}|${f.back}|${f.game || ''}`;
 export const findFeed = (feed, x) => TRADED.test(x.reason || '') ? undefined : feed.find((f) => f.team === x.team && sameName(f.name, x.name)) || feed.find((f) => sameName(f.name, x.name));

@@ -4,6 +4,7 @@ import { readFile, writeFile, mkdir, rename, readdir, rm } from 'node:fs/promise
 import { updateOdds, keepPregame } from './odds.mjs';
 import { buildLogs, saveLogs } from './player-log.mjs';
 import { updateBio } from './bio.mjs';
+import { updateDpm } from './dpm.mjs';
 
 const KEY = process.env.BALLDONTLIE_API_KEY;
 const BASE = process.env.API_BASE || 'https://api.balldontlie.io/v1';
@@ -345,6 +346,8 @@ if (rawInjuries) await fetchLiveBoxes();
 
 if (old?.season === season) keepPregame(list, old, now.getTime()); // 開賽前最後一次賠率存進比賽，供回測使用
 const odds = await updateOdds(old?.odds, list, { key: process.env.ODDS_API_KEY, base: process.env.ODDS_API_BASE });
+// 傷兵的 DPM 只進部署網站：Databallr 不允許公開存下來的副本，所以不能放進下面的 payload
+const dpm = await updateDpm(injuries?.list, { key: process.env.DATABALLR_API_KEY, season, now: now.getTime(), base: process.env.DATABALLR_API_BASE, site: process.env.SITE_BASE });
 
 // 即時比分只進部署網站、不進 repo：每 5 分鐘更新時 live 一直變，寫進 data 會讓 git history 膨脹。
 // repo 版 data/games.json 不含 live 和 lb（進行中的球員數據），且內容（不含 updated 時間）沒變時完全不重寫，commit 回到一天幾次；
@@ -391,7 +394,7 @@ if (recentList.length) await writeIfChanged(RECENT, JSON.stringify({ v: players.
 else await rm(RECENT, { force: true });
 await mkdir(new URL('../_site/data/', import.meta.url), { recursive: true });
 await writeFile(new URL('../_site/data/games-live.json', import.meta.url),
-  JSON.stringify({ updated: now.toISOString(), season, injuries, odds, players: slimPlayers, archive: months, recent: recentList.length > 0, games: list.filter((g) => !isArchived(g)) }).replaceAll('{"id"', '\n{"id"') + '\n');
+  JSON.stringify({ updated: now.toISOString(), season, injuries, dpm, odds, players: slimPlayers, archive: months, recent: recentList.length > 0, games: list.filter((g) => !isArchived(g)) }).replaceAll('{"id"', '\n{"id"') + '\n');
 // 球員個人頁的基本資料。放在比分都存好之後，失敗也不影響比分
 if (rawInjuries && players) await updateBio(players.list.map((p) => p.id), { ask, file: new URL('../data/bio.json', import.meta.url), day: dayTW(now.toISOString()) });
 // 球員個人頁的整季每場紀錄，只進部署網站
