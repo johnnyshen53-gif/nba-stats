@@ -1,4 +1,4 @@
-{"updated":"2027-01-02T05:01:11.657Z","season":2026,"injuries":{"updated":"2027-01-02T05:01:11.657Z","list":[
+{"updated":"2027-01-02T05:10:29.757Z","season":2026,"injuries":{"updated":"2027-01-02T05:10:29.757Z","list":[
 {"id":1091477603,"team":"ATL","name":"Henri Veesaar","status":"season","back":"","game":"2027-01-03","part":"nose"},
 {"id":56677806,"team":"ATL","name":"Mouhamed Gueye","status":"out","back":"2027-01-12","game":"2027-01-03","part":"foot"},
 {"id":1057263194,"team":"CHA","name":"Kon Knueppel","status":"out","back":"2027-01-08","game":"2027-01-03","part":"hamstring"},
@@ -12,7 +12,6 @@
 {"id":38017698,"team":"PHX","name":"Mark Williams","status":"out","back":"2027-02-04","game":"2027-01-03","part":"shoulder"},
 {"id":38017690,"team":"POR","name":"Shaedon Sharpe","status":"out","back":"2027-03-03","game":"2027-01-03","part":"knee"},
 {"id":1091352835,"team":"SAS","name":"Jayden Quaintance","status":"out","back":"2027-01-08","game":"","part":"knee"},
-{"id":1016384149,"team":"WAS","name":"Tristan Vukcevic","status":"out","back":"2027-01-06","game":"","part":"hip"},
 {"id":1057391756,"team":"WAS","name":"Jamir Watkins","status":"out","back":"2027-04-03","game":"","part":"shin"},
 {"id":1057385481,"team":"ORL","name":"Noah Penda","status":"out","back":"2027-01-13","game":"","part":"hamstring"},
 {"id":417,"team":"SAC","name":"Ben Simmons","status":"season","back":"","game":"2027-01-03","part":"achilles"},
