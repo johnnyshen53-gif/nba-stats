@@ -1,4 +1,4 @@
-{"updated":"2027-01-02T01:20:35.002Z","season":2026,"injuries":{"updated":"2027-01-02T01:20:35.002Z","list":[
+{"updated":"2027-01-02T01:30:41.535Z","season":2026,"injuries":{"updated":"2027-01-02T01:30:41.535Z","list":[
 {"id":1091477603,"team":"ATL","name":"Henri Veesaar","status":"season","back":"","game":"2027-01-03","part":"nose"},
 {"id":56677806,"team":"ATL","name":"Mouhamed Gueye","status":"out","back":"2027-01-12","game":"2027-01-03","part":"foot"},
 {"id":1057263194,"team":"CHA","name":"Kon Knueppel","status":"out","back":"2027-01-08","game":"2027-01-03","part":"hamstring"},
@@ -53,7 +53,7 @@
 {"id":1091342427,"team":"UTA","name":"Darryn Peterson","status":"out","back":"2027-01-05","game":"2027-01-02","part":"adductor"},
 {"id":274,"team":"TOR","name":"Kawhi Leonard","status":"out","back":"2027-02-27","game":"2027-01-02","part":"knee"},
 {"id":1028047928,"team":"MEM","name":"Quinten Post","status":"out","back":"2027-01-06","game":"","part":"ankle"},
-{"id":313,"team":"GSW","name":"De'Anthony Melton","status":"out","back":"2027-01-03","game":"2027-01-03","part":"knee"},
+{"id":313,"team":"GSW","name":"De'Anthony Melton","status":"out","back":"2027-01-07","game":"2027-01-03","part":"knee"},
 {"id":228,"team":"DAL","name":"Kyrie Irving","status":"out","back":"2027-01-03","game":"2027-01-02","part":"knee"},
 {"id":17896055,"team":"TOR","name":"Scottie Barnes","status":"out","back":"2027-01-06","game":"2027-01-02","part":"knee"},
 {"id":17896078,"team":"ATL","name":"Aaron Wiggins","status":"out","back":"2027-01-08","game":"2027-01-03","part":"achilles"},
@@ -91,7 +91,7 @@
 {"id":375,"team":"NOP","name":"Michael Porter Jr.","status":"gtd","back":"2027-01-03","game":"2027-01-03","part":"illness"},
 {"id":56677857,"team":"HOU","name":"Julian Phillips","status":"out","back":"2027-01-03","game":"2027-01-02","part":""},
 {"id":666626,"team":"UTA","name":"Jaxson Hayes","status":"out","back":"2027-01-03","game":"2027-01-02","part":"knee"},
-{"id":2189,"team":"GSW","name":"Gary Payton II","status":"out","back":"2027-01-03","game":"2027-01-03","part":"knee"},
+{"id":2189,"team":"GSW","name":"Gary Payton II","status":"out","back":"2027-01-07","game":"2027-01-03","part":"knee"},
 {"id":1091465658,"team":"LAC","name":"Baba Miller","status":"out","back":"2027-01-04","game":"2027-01-02","part":"illness"},
 {"id":666656,"team":"SAC","name":"De'Andre Hunter","status":"gtd","back":"2027-01-03","game":"2027-01-03","part":"hip"},
 {"id":1057261935,"team":"PHI","name":"VJ Edgecombe","status":"out","back":"2027-01-05","game":"2027-01-02","part":"back"},
@@ -764,7 +764,7 @@
 {"id":21718408,"time":"2027-01-02T00:30:00.000Z","final":false,"postponed":false,"counts":true,"away":"ORL","home":"DET","o":{"a":3.11,"h":1.38,"p":0.692,"n":25,"at":"2027-01-02T00:01:33.282Z"}},
 {"id":21718409,"time":"2027-01-02T00:30:00.000Z","final":false,"postponed":false,"counts":true,"away":"LAC","home":"TOR","o":{"a":4.04,"h":1.25,"p":0.764,"n":25,"at":"2027-01-02T00:01:33.282Z"}},
 {"id":21718410,"time":"2027-01-02T01:00:00.000Z","final":false,"postponed":false,"counts":true,"away":"PHI","home":"MIL","o":{"a":1.17,"h":5.09,"p":0.187,"n":25,"at":"2027-01-02T00:01:33.282Z"}},
-{"id":21718411,"time":"2027-01-02T01:30:00.000Z","final":false,"postponed":false,"counts":true,"away":"DAL","home":"HOU"},
+{"id":21718411,"time":"2027-01-02T01:30:00.000Z","final":false,"postponed":false,"counts":true,"away":"DAL","home":"HOU","o":{"a":6.19,"h":1.13,"p":0.845,"n":25,"at":"2027-01-02T01:01:26.779Z"}},
 {"id":21718412,"time":"2027-01-02T02:30:00.000Z","final":false,"postponed":false,"counts":true,"away":"BOS","home":"UTA"},
 {"id":21718413,"time":"2027-01-02T18:00:00.000Z","final":false,"postponed":false,"counts":true,"away":"CLE","home":"CHA"},
 {"id":21718415,"time":"2027-01-02T22:00:00.000Z","final":false,"postponed":false,"counts":true,"away":"NYK","home":"DEN"},
