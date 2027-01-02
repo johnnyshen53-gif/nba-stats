@@ -12,13 +12,14 @@
 | `scripts/player-log.mjs` | 把 `data/box/` 依球員重新整理成整季每場紀錄，部署時寫進網站的 `data/log/球隊.json`（不進 GitHub），球員個人頁用 |
 | `scripts/bio.mjs`、`data/bio.json` | 球員基本資料（身高、體重、背號、國籍、學校、選秀），換算成公分公斤；每天整批更新一次，球員個人頁打開時才下載 |
 | `scripts/odds.mjs` | 向 The Odds API 拿國際賠率，約一小時一次，只存平均賠率和換算勝率；沒有金鑰就略過 |
+| `scripts/dpm.mjs` | 向 Databallr 拿本季 DPM，約 3 小時一次，只留傷兵名單上的人，寫進部署網站的 `data/games-live.json`。依 Databallr 條款不可公開存下來的副本，所以不進 GitHub；網頁上要附 databallr 連結。沒有金鑰就略過 |
 | `scripts/backfill-history.mjs`、`data/history/` | 過去三季例行賽比分，只供回測 |
 | `scripts/backtest-elo-multiseason.mjs`、`scripts/backtest-market.mjs` | 跨賽季回測：預測準度、穩定性、和市場盤口比較、Edge 門檻、Yield、ROI、最大回撤 |
 | `scripts/fetch-odds.mjs` | 下載 BetMGM 歷史收盤賠率供回測（Casey Durfee 整理，CC BY-SA 4.0），只存在 `.odds/`，不上傳 |
 | `.github/workflows/backtest.yml` | 每週一台灣 16:41 自動回測，也可手動執行；報告存成 `reports/elo-backtest-latest.md` |
 | `.github/workflows/update.yml` | 拿資料並上線的流程，由 cron-job.org 定時呼叫，也可以手動執行 |
 
-金鑰只放在 GitHub 的 Secrets（名稱 `BALLDONTLIE_API_KEY`，國際賠率是 `ODDS_API_KEY`），不要寫進任何檔案。
+金鑰只放在 GitHub 的 Secrets（名稱 `BALLDONTLIE_API_KEY`，國際賠率是 `ODDS_API_KEY`，DPM 是 `DATABALLR_API_KEY`），不要寫進任何檔案。
 
 在自己電腦預覽：在這個資料夾執行 `python3 -m http.server 8000`，再打開 http://localhost:8000
 

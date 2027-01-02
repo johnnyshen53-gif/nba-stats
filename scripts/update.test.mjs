@@ -18,11 +18,14 @@ const line = (gameId, playerId, abbreviation, pts, plus_minus) => ({ game: { id:
 async function setup(t, api) {
   const dir = await mkdtemp(join(tmpdir(), 'nba-'));
   await cp(new URL('.', import.meta.url), join(dir, 'scripts'), { recursive: true });
+  await cp(new URL('../stats.js', import.meta.url), join(dir, 'stats.js'));
   const asked = []; // 每次向 API 要了哪些比賽的球員數據
   const server = createServer((req, res) => {
     const url = new URL(req.url, 'http://x'), path = url.pathname.slice(1);
     let data = [];
     if (path === 'games' && url.searchParams.get('season_type') === 'regular') data = api.games;
+    if (path === 'player_injuries' && api.injuries) data = api.injuries;
+    if (path === 'v1/nba/players/impact') { res.end(JSON.stringify(api.impact)); return; }
     if (path === 'stats') { const ids = url.searchParams.getAll('game_ids[]').map(Number); asked.push(...ids); data = api.stats.filter((x) => ids.includes(x.game.id)); }
     res.end(JSON.stringify({ data, meta: {} }));
   });
@@ -30,9 +33,10 @@ async function setup(t, api) {
   t.after(async () => { server.close(); await rm(dir, { recursive: true, force: true }); });
   const file = join(dir, 'data/games.json');
   const load = async () => JSON.parse(await readFile(file, 'utf8'));
+  const base = `http://127.0.0.1:${server.address().port}`;
   return {
-    dir, asked, load, save: (d) => writeFile(file, JSON.stringify(d)),
-    update: () => run(process.execPath, [join(dir, 'scripts/update.mjs')], { env: { ...process.env, ODDS_API_KEY: '', BALLDONTLIE_API_KEY: 'x', WAIT_MS: '0', API_BASE: `http://127.0.0.1:${server.address().port}`, NO_PROXY: '127.0.0.1' } }),
+    dir, base, asked, load, save: (d) => writeFile(file, JSON.stringify(d)),
+    update: (extra) => run(process.execPath, [join(dir, 'scripts/update.mjs')], { env: { ...process.env, ODDS_API_KEY: '', DATABALLR_API_KEY: '', ...extra, BALLDONTLIE_API_KEY: 'x', WAIT_MS: '0', API_BASE: `http://127.0.0.1:${server.address().port}`, NO_PROXY: '127.0.0.1' } }),
     pm: async () => Object.fromEntries((await load()).players.list.map((p) => [p.id, p.pm])),
   };
 }
@@ -111,4 +115,15 @@ test('進行中的球員數據只進部署網站，不進 repo、不算進累計
   await s.update();
   assert.equal((await site()).games.find((g) => g.id === 3).lb, undefined);
   assert.deepEqual(await s.pm(), { 7: 10, 8: -10 });
+});
+
+test('Databallr 的 DPM 只進部署網站，不進公開的 repo', async (t) => {
+  const api = season(), s = await setup(t, api);
+  api.injuries = [{ player: { id: 7, first_name: 'P', last_name: 'Seven', team_id: 65 }, status: 'Out', description: '', return_date: '' }];
+  const now = new Date(), year = now.getUTCMonth() >= 9 ? now.getUTCFullYear() + 1 : now.getUTCFullYear();
+  api.impact = [{ nba_id: 70, player_name: 'P Seven', dpm: 3.21, year }, { nba_id: 71, player_name: 'Not Hurt', dpm: 4.56, year }];
+  await s.update({ DATABALLR_API_KEY: 'dbrk_x', DATABALLR_API_BASE: s.base, SITE_BASE: `${s.base}/none/` });
+  const live = await readFile(join(s.dir, '_site/data/games-live.json'), 'utf8'), repo = await readFile(join(s.dir, 'data/games.json'), 'utf8');
+  assert.deepEqual(JSON.parse(live).dpm.list.map((x) => x.dpm), [3.2]);
+  assert.ok(!live.includes('Not Hurt') && !repo.includes('"dpm"'));
 });
