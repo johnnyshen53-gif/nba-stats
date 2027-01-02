@@ -1,4 +1,4 @@
-{"updated":"2027-01-02T01:30:41.535Z","season":2026,"injuries":{"updated":"2027-01-02T01:30:41.535Z","list":[
+{"updated":"2027-01-02T01:40:29.879Z","season":2026,"injuries":{"updated":"2027-01-02T01:40:29.879Z","list":[
 {"id":1091477603,"team":"ATL","name":"Henri Veesaar","status":"season","back":"","game":"2027-01-03","part":"nose"},
 {"id":56677806,"team":"ATL","name":"Mouhamed Gueye","status":"out","back":"2027-01-12","game":"2027-01-03","part":"foot"},
 {"id":1057263194,"team":"CHA","name":"Kon Knueppel","status":"out","back":"2027-01-08","game":"2027-01-03","part":"hamstring"},
@@ -155,7 +155,7 @@
 {"id":1057279760,"team":"BKN","name":"Ben Saraf","status":"out","back":"","game":"2027-01-03","part":""},
 {"id":1028218679,"team":"POR","name":"Branden Carlson","status":"gtd","back":"","game":"2027-01-03","part":""},
 {"id":1076658911,"team":"POR","name":"Jayson Kent","status":"gtd","back":"","game":"2027-01-03","part":""},
-{"id":666786,"team":"POR","name":"Ja Morant","status":"gtd","back":"","game":"2027-01-03","part":"illness"},
+{"id":666786,"team":"POR","name":"Ja Morant","status":"gtd","back":"2027-01-03","game":"2027-01-03","part":"illness"},
 {"id":1057396603,"team":"POR","name":"John Tonje","status":"gtd","back":"","game":"2027-01-03","part":""},
 {"id":1057275769,"team":"POR","name":"Hansen Yang","status":"gtd","back":"","game":"2027-01-03","part":""}]},"odds":{"updated":"2027-01-02T01:01:26.779Z","left":485,"list":{"21718408":{"a":3.11,"h":1.38,"p":0.692,"n":25},"21718409":{"a":4.04,"h":1.25,"p":0.764,"n":25},"21718410":{"a":1.17,"h":5.09,"p":0.187,"n":25},"21718411":{"a":6.19,"h":1.13,"p":0.845,"n":25},"21718412":{"a":1.3,"h":3.63,"p":0.264,"n":25},"21718413":{"a":1.69,"h":2.14,"p":0.441,"n":19},"21718415":{"a":2.52,"h":1.5,"p":0.626,"n":19},"21718416":{"a":1.69,"h":2.11,"p":0.444,"n":18},"21718417":{"a":1.42,"h":2.79,"p":0.337,"n":19},"21718420":{"a":1.3,"h":3.4,"p":0.276,"n":16},"21718423":{"a":5.73,"h":1.12,"p":0.835,"n":16}}},"players":{"v":2,"list":[
 {"id":56677826,"name":"Ausar Thompson","team":"DET","pos":"G-F","gp":32,"tg":32,"last":"2026-12-31","min":944.77,"fgm":148,"fga":280,"m3":1,"a3":8,"ftm":63,"fta":87,"orb":79,"reb":269,"ast":185,"stl":49,"blk":38,"tov":68,"pts":360,"pm":53},
