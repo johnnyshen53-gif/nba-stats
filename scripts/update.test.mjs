@@ -25,6 +25,7 @@ async function setup(t, api) {
     let data = [];
     if (path === 'games' && url.searchParams.get('season_type') === 'regular') data = api.games;
     if (path === 'player_injuries' && api.injuries) data = api.injuries;
+    if (path === 'site/data/games-live.json') { if (!api.site) res.statusCode = 404; res.end(JSON.stringify(api.site || {})); return; }
     if (path === 'v1/nba/players/impact') { res.end(JSON.stringify(api.impact)); return; }
     if (path === 'stats') { const ids = url.searchParams.getAll('game_ids[]').map(Number); asked.push(...ids); data = api.stats.filter((x) => ids.includes(x.game.id)); }
     res.end(JSON.stringify({ data, meta: {} }));
@@ -126,4 +127,25 @@ test('Databallr 的 DPM 只進部署網站，不進公開的 repo', async (t) =>
   const live = await readFile(join(s.dir, '_site/data/games-live.json'), 'utf8'), repo = await readFile(join(s.dir, 'data/games.json'), 'utf8');
   assert.deepEqual(JSON.parse(live).dpm.list.map((x) => x.dpm), [3.2]);
   assert.ok(!live.includes('Not Hurt') && !repo.includes('"dpm"'));
+});
+
+test('兩種賽前勝率：開打前只放部署網站，開打後把最後一次存進比賽，之後不再改', async (t) => {
+  const real = { BOS: 1, NYK: 2 }, side = (abbreviation) => ({ id: real[abbreviation], abbreviation });
+  const at = (x) => ({ ...x, visitor_team: side('NYK'), home_team: side('BOS') });
+  const next = { ...at(game(3, -0.2, 'AAA', 'BBB')), status_state: 'scheduled' };
+  const api = { games: [at(game(1, 9, 'AAA', 'BBB', 90, 99)), next], stats: [line(1, 7, 'BOS', 99, 9), line(1, 8, 'NYK', 90, -9)], injuries: [{ player: { id: 7, first_name: 'P', last_name: 'N7', team_id: 1 }, status: 'Out', description: '', return_date: '' }] };
+  const s = await setup(t, api), env = { SITE_BASE: `${s.base}/site/` };
+  const site = async () => JSON.parse(await readFile(join(s.dir, '_site/data/games-live.json'), 'utf8')), w = (d) => d.games.find((g) => g.id === 3).w;
+  await s.update(env);
+  const before = w(await site());
+  assert.ok(before.p > 0.5 && before.q <= before.p);
+  assert.equal(w(await s.load()), undefined); // 還沒開打，不寫進 GitHub
+  api.site = await site();
+  Object.assign(next, { datetime: new Date().toISOString(), status_state: 'in_progress', period: 1 });
+  await s.update(env);
+  assert.deepEqual(w(await s.load()), before);
+  assert.deepEqual(w(await site()), before);
+  api.site = null; api.injuries = [{ player: { id: 99, first_name: 'X', last_name: 'Y', team_id: 1 }, status: 'Out' }]; // 網站讀不到、名單也變了
+  await s.update(env);
+  assert.deepEqual(w(await s.load()), before);
 });
